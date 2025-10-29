@@ -6,6 +6,11 @@ export const metadata = {
   title: "Muhammad Pramudito — Software & UAV Interests",
   description:
     "Portfolio showcasing UAV, GCS, and software development projects.",
+  icons: {
+    icon: "/images/activities/sand.svg",
+    shortcut: "/images/activities/sand.svg",
+    apple: "/images/activities/sand.svg",
+  },
 };
 
 export default function RootLayout({ children }) {
