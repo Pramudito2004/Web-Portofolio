@@ -4,7 +4,7 @@ import Footer from "@/components/Footer";
 import { Analytics } from "@vercel/analytics/next";
 
 export const metadata = {
-  title: "Muhammad Pramudito — Software & UAV Interests",
+  title: "Muhammad Pramudito's Portfolio",
   description:
     "Portfolio showcasing UAV, GCS, and software development projects.",
   icons: {
