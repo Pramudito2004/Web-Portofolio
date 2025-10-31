@@ -12,10 +12,10 @@ export const allProjects = [
     id: 1,
     featured: true,
     title: "AI-Enabled Ground Control Station",
-    subtitle: "Web-based GCS with AI Assistant",
+    subtitle: "Web-based GCS with AI Assistant and Voice Command",
     description:
       "Web-based GCS built with integrated AI assistant and voice command, enabling intuitive UAV control and telemetry visualization. Features real-time data monitoring, mission planning, and autonomous flight capabilities.",
-    tech: ["HTML", "CSS", "JavaScript", "Python", "PX4", "MAVLink", "MAVProxy"],
+    tech: ["HTML", "CSS", "JavaScript", "Python", "PX4", "MAVLink", "Open AI"],
   },
   {
     id: 2,
