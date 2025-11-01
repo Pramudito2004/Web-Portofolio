@@ -39,7 +39,7 @@ export const allActivities = [
   {
     id: 7,
     image: "/images/activities/Indonesia Aerospace hackathon 2025.jpg",
-    title: "Indonesia Aerospace Hackathon",
+    title: "Finalist – Indonesia Aerospace Hackathon",
     year: "2025 – Innovation Challenge",
   },
   {
