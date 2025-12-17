@@ -44,30 +44,30 @@ export default function HeroSection() {
               an Aspiring Software & UAV Engineer.
             </h2>
           </div>
-          
+
           {/* Description */}
           <div className="space-y-4 max-w-3xl mx-auto">
             <p className="text-base md:text-lg lg:text-xl text-gray-600 leading-relaxed">
-              I'm a student passionate about building innovative solutions in 
-              <span className="font-semibold text-[#0d0d0d]"> software development</span>, 
-              <span className="font-semibold text-[#0d0d0d]"> UAV technology</span>, and 
+              I'm a student passionate about building innovative solutions in
+              <span className="font-semibold text-[#0d0d0d]"> software development</span>,
+              <span className="font-semibold text-[#0d0d0d]"> UAV technology</span>, and
               <span className="font-semibold text-[#0d0d0d]"> drone control systems</span>.
             </p>
 
             <p className="text-base md:text-lg lg:text-xl text-gray-600 leading-relaxed">
-            Scroll below to see how I’m creating things that move, in code and in the air.           </p>
+              Scroll below to see how I’m creating things that move, in code and in the air.           </p>
           </div>
 
           {/* Action Buttons */}
           <div className="flex flex-col sm:flex-row gap-4 justify-center pt-6">
-            
-            <Link 
+
+            <Link
               href="/projects"
               className="flex items-center justify-center gap-2 px-8 py-4 bg-white text-[#0d0d0d] font-medium rounded-lg border-2 border-[#0d0d0d] hover:bg-[#0d0d0d] hover:text-white hover:scale-105 transition-all duration-300 shadow-lg"
             >
               PROJECTS
             </Link>
-            
+
             {/* <Link 
               href="/resume"
               className="flex items-center justify-center gap-2 px-8 py-4 bg-white text-[#0d0d0d] font-medium rounded-lg border-2 border-[#0d0d0d] hover:bg-[#0d0d0d] hover:text-white hover:scale-105 transition-all duration-300 shadow-lg"
@@ -85,28 +85,21 @@ export default function HeroSection() {
             >
               <FaGithub className="text-2xl" />
             </Link> */}
-            <Link 
-              href="https://linkedin.com/in/muhammad-pramudito-priambodo" 
+            <Link
+              href="https://linkedin.com/in/muhammad-pramudito-priambodo"
               target="_blank"
               className="p-3 rounded-full bg-gray-100 hover:bg-[#00cbd8] hover:text-white transition-all duration-300"
             >
               <FaLinkedin className="text-2xl" />
             </Link>
-            <Link 
-              href="https://www.instagram.com/prama.dito/" 
+            <Link
+              href="https://www.instagram.com/prama.dito/"
               target="_blank"
               className="p-3 rounded-full bg-gray-100 hover:bg-[#00cbd8] hover:text-white transition-all duration-300"
             >
               <FaInstagram className="text-2xl" />
             </Link>
           </div>
-        </div>
-      </div>
-
-      {/* Scroll Indicator */}
-      <div className="absolute bottom-2 left-1/2 transform -translate-x-1/2 animate-bounce">
-        <div className="w-6 h-10 border-2 border-gray-300 rounded-full flex justify-center">
-          <div className="w-1 h-3 bg-[#00cbd8] rounded-full mt-2"></div>
         </div>
       </div>
     </section>
