@@ -78,13 +78,13 @@ export default function HeroSection() {
 
           {/* Social Links */}
           <div className="flex gap-4 justify-center pt-4">
-            {/* <Link 
-              href="https://github.com/yourusername" 
+            <Link
+              href="https://github.com/Pramudito2004"
               target="_blank"
               className="p-3 rounded-full bg-gray-100 hover:bg-[#00cbd8] hover:text-white transition-all duration-300"
             >
               <FaGithub className="text-2xl" />
-            </Link> */}
+            </Link>
             <Link
               href="https://linkedin.com/in/muhammad-pramudito-priambodo"
               target="_blank"
