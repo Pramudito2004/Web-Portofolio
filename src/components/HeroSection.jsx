@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { FaLinkedin, FaGithub, FaInstagram } from "react-icons/fa";
+import { FaLinkedin, FaGithub, FaInstagram, FaFileAlt } from "react-icons/fa";
 
 export default function HeroSection() {
   return (
@@ -99,6 +99,17 @@ export default function HeroSection() {
             >
               <FaInstagram className="text-2xl" />
             </Link>
+            <a
+              href="/cv/CV_Muhammad_Pramudito_Priambodo.pdf"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Lihat CV"
+              title="CV — Fullstack Developer"
+              className="flex items-center gap-2 px-4 py-3 rounded-full bg-gray-100 hover:bg-[#00cbd8] hover:text-white transition-all duration-300"
+            >
+              <FaFileAlt className="text-2xl" />
+              <span className="font-semibold text-sm">CV</span>
+            </a>
           </div>
         </div>
       </div>
