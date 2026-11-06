@@ -48,8 +48,8 @@ export default function HeroSection() {
           {/* Description */}
           <div className="space-y-4 max-w-3xl mx-auto">
             <p className="text-base md:text-lg lg:text-xl text-gray-600 leading-relaxed">
-              I'm a student passionate about building innovative solutions in
-              <span className="font-semibold text-[#0d0d0d]"> software development</span>,
+              I'm an Informatics graduate passionate about building innovative solutions in
+              <span className="font-semibold text-[#0d0d0d]"> backend development</span>,
               <span className="font-semibold text-[#0d0d0d]"> UAV technology</span>, and
               <span className="font-semibold text-[#0d0d0d]"> drone control systems</span>.
             </p>
