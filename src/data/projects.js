@@ -18,6 +18,16 @@ export const allProjects = [
   // FEATURED PROJECTS
   // ==========================================
   {
+    id: 14,
+    featured: true,
+    domain: "Web / Backend",
+    title: "Human Resource Information System (HRIS)",
+    subtitle: "Internship Project at PT Indarchi Architect Team",
+    description:
+      "Built as one of the backend developers in a 10-person intern team. The system is now used by more than 100 employees for personnel records, attendance, project management, and reporting. I worked on the database structure, REST API endpoints, business rules, data validation, and role-based access, and tested features before release.",
+    tech: ["Laravel", "Inertia.js", "MySQL", "REST API", "Git"],
+  },
+  {
     id: 1,
     featured: true,
     domain: "Aerospace / GCS",
@@ -62,7 +72,7 @@ export const allProjects = [
   },
   {
     id: 5,
-    featured: true,
+    featured: false,
     domain: "Mobile / Android",
     title: "ChitChat",
     subtitle: "Android Instant Messaging Application",
