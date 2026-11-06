@@ -104,7 +104,7 @@ export default function HeroSection() {
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Lihat CV"
-              title="CV — Fullstack Developer"
+              title="CV Muhammad Pramudito Priambodo"
               className="flex items-center gap-2 px-4 py-3 rounded-full bg-gray-100 hover:bg-[#00cbd8] hover:text-white transition-all duration-300"
             >
               <FaFileAlt className="text-2xl" />
