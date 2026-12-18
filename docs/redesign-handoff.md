@@ -8,7 +8,7 @@ Last updated: 2026-12-18.
 
 - The user writes Indonesian, casually ("aku/kamu"). Reply in Indonesian, short and honest, with simple tables and as little jargon as possible.
 - Work in steps. Report what was done and show images, then wait for approval before starting the next step.
-- Commit or push only when the user asks. Branch: `redesign/hangar-3d`. Nothing of the redesign is committed yet.
+- Commit or push only when the user asks. Branch: `redesign/hangar-3d`. Steps 1 and 2 were committed and pushed to `origin/redesign/hangar-3d` on 2026-12-18. If a push fails with HTTP 408, retry with `git -c http.version=HTTP/1.1 push`.
 - The user usually runs `npm run dev` on port 3000 themselves. Use it; do not kill it. For production tests use `npx next build` then `npx next start -p 3101`, and stop that server afterwards.
 - Keep the user's email and personal data out of any request to outside services.
 
