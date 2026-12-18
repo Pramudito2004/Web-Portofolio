@@ -1,0 +1,74 @@
+/* Greybox styling only: enough to judge layout, not the final design. */
+
+/* The old site's chrome and scroll behaviour do not belong on this page. */
+:global(body):has(.stage) > :global(nav),
+:global(body):has(.stage) > :global(footer) { display: none; }
+:global(html):has(.stage) { scroll-behavior: auto; }
+
+.stage { position: fixed; inset: 0; height: 100lvh; }
+
+.nav {
+  position: fixed; z-index: 20; top: 0; left: 0; right: 0;
+  display: flex; gap: 0.25rem; justify-content: center;
+  padding: 0.75rem; overflow-x: auto;
+}
+.nav a {
+  padding: 0.55rem 0.9rem; border-radius: 999px; white-space: nowrap;
+  font-size: 0.85rem; font-weight: 500; color: #1d1b1a; background: #ffffffd9;
+}
+.nav a[aria-current] { background: #6d2026; color: #fff; }
+
+.review {
+  position: fixed; z-index: 20; right: 0.75rem; bottom: 0.75rem;
+  display: flex; gap: 0.75rem; align-items: center;
+  padding: 0.35rem 0.75rem 0.35rem 0.35rem; border-radius: 999px;
+  background: #1d1b1a; color: #fff; font-size: 0.75rem; font-variant-numeric: tabular-nums;
+}
+.review button { background: #fff; color: #1d1b1a; border-radius: 999px; padding: 0.45rem 0.8rem; font-weight: 600; cursor: pointer; }
+
+/* Clicks fall through to the hangar except on the panels. */
+.walk { position: relative; z-index: 10; pointer-events: none; }
+.walk[data-plan] { visibility: hidden; }
+
+/* How long the camera waits at a stop after its text is fully in view. */
+.stop::after { content: ""; display: block; height: 60svh; }
+.stop:last-child::after { height: 220svh; }
+.pin { position: sticky; top: 0; min-height: 100svh; display: flex; align-items: center; padding: 5rem 0 4rem 5vw; }
+
+.panel {
+  pointer-events: auto; width: min(29rem, 36vw);
+  padding: 1.75rem; border-radius: 0.75rem;
+  background: #fdfcf9; color: #1d1b1a; line-height: 1.6;
+}
+.panel h1 { font-size: clamp(2rem, 3.4vw, 3rem); line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; }
+.panel h2 { font-size: clamp(1.5rem, 2.2vw, 2rem); line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+.panel h3 { font-weight: 600; margin-top: 1rem; }
+.panel p, .panel ul, .panel dl { margin-top: 0.75rem; }
+.panel li { margin-left: 1.1rem; list-style: disc; }
+.panel dt { font-weight: 600; margin-top: 0.75rem; }
+.panel dd { color: #55504a; }
+.panel summary { cursor: pointer; font-weight: 600; margin-top: 1rem; color: #6d2026; padding: 0.4rem 0; }
+.role { font-weight: 600; color: #6d2026; }
+.tech { font-size: 0.85rem; color: #55504a; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.25rem; }
+.actions a, .controls button {
+  display: inline-block; padding: 0.65rem 1.1rem; border-radius: 999px;
+  border: 1px solid #1d1b1a; font-weight: 600; font-size: 0.9rem; cursor: pointer;
+}
+.actions a:first-child { background: #6d2026; border-color: #6d2026; color: #fff; }
+.controls { margin-top: 1.25rem; display: grid; gap: 1rem; justify-items: start; }
+.controls label { display: flex; align-items: center; gap: 0.75rem; width: 100%; font-size: 0.85rem; font-weight: 600; }
+.controls input { flex: 1; accent-color: #6d2026; height: 2rem; }
+
+.panel a:focus-visible, .panel button:focus-visible, .panel summary:focus-visible,
+.nav a:focus-visible, .review button:focus-visible { outline: 3px solid #1565c0; outline-offset: 2px; }
+
+/* Portrait screens: hangar above, text below. Must match isWide() in layout.js. */
+@media (max-aspect-ratio: 104/100) {
+  .nav { gap: 0.15rem; padding: 0.6rem 0.4rem; }
+  .nav a { padding: 0.6rem 0.65rem; font-size: 0.8rem; }
+  .nav a span { display: none; }
+  .pin { align-items: flex-start; padding: 52svh 0 0; }
+  .panel { width: 100%; min-height: 48svh; padding: 1.4rem 1.25rem 4.5rem; border-radius: 1rem 1rem 0 0; background: #fdfcf9; }
+  .review span { display: inline; }
+}
