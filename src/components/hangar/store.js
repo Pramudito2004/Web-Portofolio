@@ -7,7 +7,15 @@ export const useHangar = create(() => ({
   apart: false,
   quality: "high", // drops to "low" when the measured frame rate stays poor
   plan: false, // review only: look at the hangar from above
+  // The visitor flies the hovering aircraft in the Quadplane stop: offsets from the hover point
+  // in metres (kept inside SAFE of flight.js) and heading in degrees.
+  pilot: { x: 0, y: 0, z: 0, yaw: 0 },
+  limit: false, // the last request hit the edge of the safe box
+  mode: "check", // "3d", or "lite" for the poster without WebGL (see support.js)
+  ready: { hangar: false, aircraft: false }, // the loading screen waits for both
 }));
+
+export const resetPilot = () => useHangar.setState({ pilot: { x: 0, y: 0, z: 0, yaw: 0 }, tilt: 0, apart: false, limit: false });
 
 // Changes every frame, so it lives outside React.
 export const walk = { index: 0, local: 0, travel: 0, jump: null };

@@ -51,6 +51,25 @@ if (named("Fuselage")) {
   }
 }
 
+// The props: light on the vertices (COLOR_0 door shut, _OPEN door open, both light / 2.5) as 8 bits
+// per channel, square-rooted so the shadows keep their steps fine. light.js squares it back.
+if (named("Props")) {
+  for (const prim of named("Props").getMesh().listPrimitives()) {
+    for (const name of ["COLOR_0", "_OPEN"]) {
+      const a = prim.getAttribute(name);
+      if (!a) continue;
+      const n = a.getCount(), size = a.getElementSize(), out = new Uint8Array(n * 4), v = [];
+      for (let i = 0; i < n; i++) {
+        a.getElement(i, v);
+        for (let k = 0; k < 3; k++) out[i * 4 + k] = Math.round(Math.sqrt(Math.min(1, Math.max(0, v[k] ?? 0))) * 255);
+        out[i * 4 + 3] = 255;
+      }
+      a.setType("VEC4").setArray(out).setNormalized(true);
+      if (size !== 4) console.log(name, "widened to VEC4");
+    }
+  }
+}
+
 // Quantisation re-centres every node that holds a mesh, which would move the
 // hinges. Moving parts therefore keep an untouched pivot node, mesh one level down.
 const MOVING = /^(Rotor|Tilt|Aileron|Ruddervator|Door)_|^Fan$/;

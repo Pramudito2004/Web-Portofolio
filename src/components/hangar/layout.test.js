@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AIRCRAFT_BOX, ROOM, STOPS, locate, mixPose, stopPose, walkPose } from "./layout";
+import { AIRCRAFT_BOX, CLEAR, ROOM, STOPS, ease, locate, mixPose, stopPose, walkPose } from "./layout";
 
 const SCREENS = { phone: 390 / 844, smallPhone: 360 / 640, tablet: 768 / 1024, square: 1.05, laptop: 1440 / 900, desktop: 1920 / 1080, ultrawide: 3440 / 1440 };
 
@@ -44,4 +44,32 @@ it("holds while a section is pinned and travels in between", () => {
   expect(locate(100, 100, sections)).toEqual({ index: 0, local: 1, travel: 0.5 });
   expect(locate(150, 100, sections)).toEqual({ index: 1, local: 0, travel: 0 });
   expect(locate(999, 100, sections)).toEqual({ index: 1, local: 1, travel: 0 });
+});
+
+describe("travel around the aircraft", () => {
+  const plan = (pos) => Math.hypot(pos[0] - CLEAR.x, pos[2] - CLEAR.z);
+  for (const aspect of [1.78, 0.5]) {
+    it(`goes round the nose, not over it (aspect ${aspect})`, () => {
+      for (let i = 0; i < STOPS.length - 1; i++) {
+        const a = stopPose(STOPS[i], aspect, 1), b = stopPose(STOPS[i + 1], aspect, 0);
+        const floor = Math.min(CLEAR.radius, plan(a.pos), plan(b.pos)) - 0.25;
+        for (let k = 0; k <= 1; k += 0.02) {
+          const { pos } = walkPose({ index: i, local: 1, travel: k }, aspect);
+          expect(plan(pos), `${STOPS[i].id}>${STOPS[i + 1].id} ${k.toFixed(2)} ${pos.map((v) => v.toFixed(2))}`).toBeGreaterThan(floor);
+        }
+      }
+    });
+  }
+
+  it("eases gently and stays continuous", () => {
+    expect(ease(0)).toBe(0);
+    expect(ease(1)).toBeCloseTo(1);
+    expect(ease(0.5)).toBeCloseTo(0.5);
+    let last = walkPose({ index: 1, local: 1, travel: 0 }, 1.78).pos;
+    for (let k = 0.01; k <= 1; k += 0.01) {
+      const { pos } = walkPose({ index: 1, local: 1, travel: k }, 1.78);
+      expect(Math.hypot(...pos.map((v, i) => v - last[i]))).toBeLessThan(0.2);
+      last = pos;
+    }
+  });
 });

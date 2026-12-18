@@ -42,3 +42,9 @@ next-env.d.ts
 
 # screenshots from assets-src/tools
 /.shots/
+
+# raw downloads (Sketchfab zips); only optimised output is committed
+/assets-src/downloads/
+
+# Python bytecode from the Blender build scripts
+__pycache__/

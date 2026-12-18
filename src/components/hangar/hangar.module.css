@@ -6,6 +6,23 @@
 :global(html):has(.stage) { scroll-behavior: auto; }
 
 .stage { position: fixed; inset: 0; height: 100lvh; }
+/* No 3D (asked for, no WebGL or AVIF, or it failed): a still picture of the hangar behind the text. */
+.stage[data-mode="lite"] { background: #cbbfb2 url("/images/hangar-poster.jpg") 68% 50% / cover no-repeat; }
+.stage[data-mode="check"] { background: #e4e0d6; }
+:global(body):has(.stage[data-mode="lite"]) .controls .pilot,
+:global(body):has(.stage[data-mode="lite"]) .controls label,
+:global(body):has(.stage[data-mode="lite"]) .hint { display: none; }
+.loading {
+  position: fixed; inset: 0; z-index: 30; display: grid; place-content: center; justify-items: center; gap: 0.75rem;
+  background: radial-gradient(circle at 50% 40%, #f4ece2, #d9c9b8); color: #1d1b1a; transition: opacity 0.6s ease;
+}
+.loading[data-done] { opacity: 0; pointer-events: none; }
+.loading p { margin: 0; font-weight: 600; letter-spacing: 0.02em; }
+.loading small { font-variant-numeric: tabular-nums; color: #5c5552; }
+.loading button { margin-top: 0.5rem; padding: 0.55rem 1rem; border-radius: 999px; border: 1px solid #1d1b1a; background: #fff; font-weight: 600; cursor: pointer; }
+.bar { width: min(60vw, 16rem); height: 3px; background: #0001; border-radius: 3px; overflow: hidden; }
+.bar span { display: block; height: 100%; background: #6d2026; transform-origin: left; transition: transform 0.3s ease; }
+@media (prefers-reduced-motion: reduce) { .loading, .bar span { transition: none; } }
 
 .nav {
   position: fixed; z-index: 20; top: 0; left: 0; right: 0;
@@ -59,8 +76,16 @@
 .controls { margin-top: 1.25rem; display: grid; gap: 1rem; justify-items: start; }
 .controls label { display: flex; align-items: center; gap: 0.75rem; width: 100%; font-size: 0.85rem; font-weight: 600; }
 .controls input { flex: 1; accent-color: #6d2026; height: 2rem; }
+.controls button:disabled, .controls input:disabled { opacity: 0.4; cursor: not-allowed; }
+.pilot { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-start; }
+.pad { display: grid; grid-template-columns: repeat(3, auto); gap: 0.35rem; }
+.pad:last-child { grid-template-columns: auto; }
+.controls .pad button { min-width: 2.75rem; min-height: 2.75rem; padding: 0.45rem 0.7rem; background: #fdfcf9; }
+.controls .pad button:active { background: #efe7df; }
+.hint { margin: 0; font-size: 0.8rem; color: #5c5552; }
+.row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 
-.panel a:focus-visible, .panel button:focus-visible, .panel summary:focus-visible,
+.panel a:focus-visible, .panel button:focus-visible, .panel input:focus-visible, .panel summary:focus-visible,
 .nav a:focus-visible, .review button:focus-visible { outline: 3px solid #1565c0; outline-offset: 2px; }
 
 /* Portrait screens: hangar above, text below. Must match isWide() in layout.js. */
@@ -72,3 +97,7 @@
   .panel { width: 100%; min-height: 48svh; padding: 1.4rem 1.25rem 4.5rem; border-radius: 1rem 1rem 0 0; background: #fdfcf9; }
   .review span { display: inline; }
 }
+.credits { margin-top: 1.25rem; font-size: 0.78rem; color: #5c5552; }
+.credits ul { margin: 0.4rem 0; padding-left: 1.1rem; }
+.credits p { margin: 0.4rem 0; font-size: inherit; }
+.credits a { color: #6d2026; }

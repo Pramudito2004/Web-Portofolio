@@ -2,10 +2,12 @@
 
 import Lenis from "lenis";
 import "lenis/dist/lenis.css";
+import { useProgress } from "@react-three/drei";
 import dynamic from "next/dynamic";
-import { useEffect, useRef } from "react";
+import { Component, useEffect, useRef, useState } from "react";
 import { STOPS, ZONES, locate } from "./layout";
 import { meter, useHangar, walk } from "./store";
+import { support } from "./support";
 import css from "./hangar.module.css";
 
 const Scene = dynamic(() => import("./Scene"), { ssr: false });
@@ -14,6 +16,45 @@ const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
 const move = () => window.dispatchEvent(new Event("hangar:move"));
 
 let lenis = null;
+const SLOW_LOAD = 20000; // ms before the loading screen offers the light version
+
+const lite = (why) => {
+  console.warn("Hangar: showing the light version,", why);
+  useHangar.setState({ mode: "lite" });
+};
+
+/** If the 3D fails, the page keeps working over a still picture of the hangar. */
+class Guard extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(error) { lite(error?.message ?? "error"); }
+  render() { return this.state.failed ? null : this.props.children; }
+}
+
+function Loading() {
+  const ready = useHangar((s) => s.ready.hangar && s.ready.aircraft);
+  const { progress } = useProgress();
+  const [slow, setSlow] = useState(false);
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_LOAD);
+    return () => clearTimeout(timer);
+  }, []);
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(() => setGone(true), 700); // after the fade
+    return () => clearTimeout(timer);
+  }, [ready]);
+  if (gone) return null;
+  return (
+    <div className={css.loading} data-done={ready || undefined} role="status" aria-live="polite">
+      <p>Opening the hangar</p>
+      <div className={css.bar}><span style={{ transform: `scaleX(${Math.max(0.04, progress / 100)})` }} /></div>
+      <small>{Math.round(progress)}%</small>
+      {slow && !ready && <button type="button" onClick={() => lite("slow")}>Use the light version</button>}
+    </div>
+  );
+}
 
 // Short hops scroll there. Long ones cut across the hangar instead of
 // replaying every stop on the way.
@@ -33,7 +74,18 @@ export function go(id) {
 export default function HangarStage() {
   const zone = useHangar((s) => STOPS[s.stop].zone);
   const plan = useHangar((s) => s.plan);
+  const mode = useHangar((s) => s.mode);
   const stats = useRef(null);
+
+  useEffect(() => {
+    let alive = true;
+    support().then((r) => {
+      if (!alive) return;
+      if (r.mode === "lite") lite(r.why);
+      else useHangar.setState({ mode: "3d", ...(r.low && { quality: "low" }) });
+    });
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     const still = calm();
@@ -92,9 +144,10 @@ export default function HangarStage() {
 
   return (
     <>
-      <div className={css.stage}>
-        <Scene go={go} />
+      <div className={css.stage} data-mode={mode}>
+        {mode === "3d" && <Guard><Scene go={go} /></Guard>}
       </div>
+      {mode === "3d" && <Loading />}
       <nav className={css.nav} aria-label="Hangar">
         {ZONES.map((z) => (
           <a
@@ -107,7 +160,7 @@ export default function HangarStage() {
           </a>
         ))}
       </nav>
-      <div className={css.review}>
+      <div className={css.review} hidden={mode !== "3d"}>
         <button type="button" aria-pressed={plan} onClick={() => useHangar.setState({ plan: !plan })}>
           {plan ? "Tutup denah" : "Lihat denah"}
         </button>

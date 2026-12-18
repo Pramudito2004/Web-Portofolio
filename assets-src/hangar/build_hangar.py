@@ -10,7 +10,13 @@ Output
   hangar.raw.glb    meshes Hangar, Floor, Door_L, Door_R, Fan (flat colours + light map UVs), Glow
                     and empty anchors (Screen_*, Page_*, Label_*, Award_*, Photo_*, Print_*, Led_*)
   light-shut.exr    light with the door closed
-  light-open.exr    light with the door open and the sun coming in
+  light-open.exr    light with the door open
+  props.raw.glb     mesh Props: the scanned props of props.py, UV 0 on props-color.png; their light on the
+                    vertices (COLOR_0 door shut, _OPEN door open), both stored as light / 2.5
+  props-color.png
+
+The light is a late afternoon: a low amber sun through the high windows (and the door, once open),
+a dusk sky, the lamps on and warm.
 
 The alpha of the vertex colour says what a surface is made of (LOOKS); light.js draws the
 wood grain, worn paint and so on from it, so none of that has to be downloaded.
@@ -68,6 +74,8 @@ def linear(code):
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import props as scans  # noqa: E402  (after the reset, which would wipe its materials)
 mats, order = {}, list(COLORS)
 for name in order:
     m = bpy.data.materials.new(name)
@@ -990,6 +998,24 @@ only(*[objs[n] for n in ("Hangar", "_steel", "_props", "_close", "_roof")])
 bpy.ops.object.join()
 hangar = objs["Hangar"]
 
+# The home-made props make way for the scanned ones of props.py.
+scans.strip(hangar)
+late[:] = scans.keep_late(late)
+
+# The high windows are open glass: their outer skin goes, so the low sun comes in.
+b = bmesh.new()
+b.from_mesh(hangar.data)
+for s, y, z, w, h in windows:
+    def skin():
+        return [f for f in b.faces if s * f.calc_center_median().x > X - 0.03 and abs(f.normal.x) > 0.9]
+    for co, no in ((P(0, y - h / 2, 0), (0, 0, 1)), (P(0, y + h / 2, 0), (0, 0, 1)), (P(0, 0, z - w / 2), (0, 1, 0)), (P(0, 0, z + w / 2), (0, 1, 0))):
+        fs = skin()
+        bmesh.ops.bisect_plane(b, geom=list({e for f in fs for e in f.edges}) + fs + list({v for f in fs for v in f.verts}), plane_co=co, plane_no=no)
+    cut = [f for f in skin() if (c := back(f.calc_center_median())) and y - h / 2 < c[1] < y + h / 2 and z - w / 2 < c[2] < z + w / 2]
+    bmesh.ops.delete(b, geom=cut, context="FACES")
+b.to_mesh(hangar.data)
+b.free()
+
 # Cameras: everywhere the tour can go, plus the mirrored view that the floor reflects.
 eyes = [P(x, y, z) for x in (-5.4, -3.6, -1.8, 0, 1.8, 3.6, 5.4) for y in (0.5, 1.3, 2.2, 3.35) for z in (-5.9, -4.2, -2.4, -0.6, 1.2, 3.0, 4.8, 6.5)]
 below = [P(x, -1.5, z) for x in (-4, -1.4, 1.4, 4) for z in (-4.5, -1.5, 1.5, 4.5)]
@@ -1147,25 +1173,36 @@ def area_light(name, at, aim, size, power, color):
     scene.collection.objects.link(o)
 
 
-DAY, WARM = (0.84, 0.92, 1.0), (1.0, 0.9, 0.78)
-for s, y, z, w, h in windows:
-    area_light("Window", (s * (X - 0.09), y, z), (-s, -0.45, 0), (w, h), 82, DAY)
+# Late afternoon: warm-cold contrast. Must agree with the sun in Scene.jsx.
+SUN_ELEV, SUN_AZ = 22.0, 28.0                            # degrees above the horizon; from +x towards +z (the door)
+DUSK, WARM = (0.66, 0.72, 1.0), (1.0, 0.84, 0.66)
+for s, y, z, w, h in windows:                            # the cool sky through the high windows
+    area_light("Window", (s * (X - 0.09), y, z), (-s, -0.45, 0), (w, h), 22, DUSK)
 for x, y, z in lamps:
-    area_light("Lamp", (x, y, z), (0, -1, 0), (0.28, 0.28), 44, WARM)
-for z in BAYS:                                           # soft fill from the pale roof
-    area_light("Fill", (0, 4.6, z), (0, -1, 0), (4.5, 3), 6, (1, 0.98, 0.95))
-area_light("Stage", (0, 3.6, 0), (0, -1, 0), (1.2, 1.2), 66, (1, 0.96, 0.9))     # pool of light on the aircraft
+    area_light("Lamp", (x, y, z), (0, -1, 0), (0.28, 0.28), 20, WARM)
+for z in BAYS:                                           # soft fill from the pale roof, a little cold
+    area_light("Fill", (0, 4.6, z), (0, -1, 0), (4.5, 3), 5, (0.76, 0.83, 1.0))
+area_light("Stage", (0, 3.6, 0), (0, -1, 0), (1.2, 1.2), 18, (1, 0.86, 0.7))     # pool of light on the aircraft
 
+e, a = math.radians(SUN_ELEV), math.radians(SUN_AZ)
+to_sun = P(math.cos(e) * math.cos(a), math.sin(e), math.cos(e) * math.sin(a))
 world = bpy.data.worlds.new("World")
 world.use_nodes = True
-sky = world.node_tree.nodes["Background"].inputs
-sky[0].default_value = (0.62, 0.78, 1.0, 1)
+wt = world.node_tree
+sky_tex = wt.nodes.new("ShaderNodeTexSky")
+sky_tex.sky_type, sky_tex.sun_disc = "NISHITA", False
+sky_tex.sun_elevation, sky_tex.sun_rotation = e, math.atan2(to_sun.y, to_sun.x) - math.pi / 2
+sky_tex.air_density, sky_tex.dust_density, sky_tex.ozone_density = 1.0, 3.0, 1.0
+wt.links.new(sky_tex.outputs[0], wt.nodes["Background"].inputs[0])
+sky = wt.nodes["Background"].inputs
+sky[1].default_value = 0.06
 scene.world = world
 sun = bpy.data.lights.new("Sun", "SUN")
-sun.energy, sun.angle, sun.color = 11, math.radians(1.2), (1.0, 0.9, 0.74)
+sun.energy, sun.angle, sun.color = 4.2, math.radians(0.8), (1.0, 0.56, 0.28)
 sun_obj = bpy.data.objects.new("Sun", sun)
-sun_obj.rotation_euler = P(-0.2, -0.56, -1).to_track_quat("-Z", "Y").to_euler()
+sun_obj.rotation_euler = (-to_sun).to_track_quat("-Z", "Y").to_euler()
 scene.collection.objects.link(sun_obj)
+print("SUN to the sun (three.js)", tuple(round(v, 3) for v in back(to_sun)))
 ground = Part(1)
 ground.add([(-30, -0.02, 60), (30, -0.02, 60), (30, -0.02, FRONT), (-30, -0.02, FRONT)], [(0, 1, 2, 3)], "grey")
 to_object("_ground", ground)
@@ -1194,6 +1231,13 @@ scene.render.bake.use_pass_color = False
 cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
 scene.collection.objects.link(cam)
 scene.camera = cam
+
+# ------------------------------------------------------------------ scanned props: lighter, their colour in one picture
+scans.add()
+scans.decimate()
+color = scans.bake_color(os.path.join(OUT, "props-color.png"), SIZE)
+scans.desk_lamp()
+props_obj = scans.join(color)
 
 
 def spread(rgb):
@@ -1247,9 +1291,10 @@ def grow(rgb, ok, steps=8):
 
 
 def pixels(img):
-    a = np.empty(SIZE * SIZE * 4, np.float32)
+    w, h = img.size
+    a = np.empty(w * h * 4, np.float32)
     img.pixels.foreach_get(a)
-    return a.reshape(SIZE, SIZE, 4)
+    return a.reshape(h, w, 4)
 
 
 def denoise(path):
@@ -1293,18 +1338,54 @@ def bake(name):
     print("BAKED", name)
 
 
-sun_obj.hide_render = True
-sky[1].default_value = 0
+RANGE = 2.5                                              # as in encode_light.py and light.js
+
+
+def bake_props(attribute):
+    """The props keep their light on their vertices: stored = light / RANGE, the bulb glowing."""
+    me = props_obj.data
+    me.color_attributes.active_color = me.color_attributes[attribute]
+    only(props_obj)
+    scene.render.bake.target = "VERTEX_COLORS"
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, use_clear=True)
+    scene.render.bake.target = "IMAGE_TEXTURES"
+    col = me.color_attributes[attribute].data
+    lit = np.empty(len(col) * 4, np.float32)
+    col.foreach_get("color", lit)
+    lit = np.clip(lit.reshape(-1, 4) / RANGE, 0, 1)
+    lit[:, 3] = 1
+    for p in me.polygons:
+        if p.material_index == 1:                        # the desk lamp bulb
+            for v in p.vertices:
+                lit[v, :3] = (1.0, 0.86, 0.62)
+    col.foreach_set("color", lit.ravel())
+    print("BAKED props", attribute, "median", np.median(lit[:, :3]).round(3))
+
+
 bake("light-shut")
-sun_obj.hide_render = False
-sky[1].default_value = 1.5
+bake_props("Shut")
 for n, s in (("Door_L", -1), ("Door_R", 1)):
     objs[n].location.x = s * DOOR_W / 2
 bpy.context.view_layer.update()
 bake("light-open")
+bake_props("Open")
 for n in doors:
     objs[n].location.x = 0
 bpy.context.view_layer.update()
+
+# props.glb: the door-shut light as COLOR_0, the door-open light as the custom attribute _OPEN
+me = props_obj.data
+openl = me.attributes.new("_open", "FLOAT_VECTOR", "POINT")
+src = np.empty(len(me.vertices) * 4, np.float32)
+me.color_attributes["Open"].data.foreach_get("color", src)
+openl.data.foreach_set("vector", src.reshape(-1, 4)[:, :3].ravel())
+me.color_attributes.remove(me.color_attributes["Open"])
+me.color_attributes.active_color = me.color_attributes["Shut"]
+bpy.ops.object.select_all(action="DESELECT")
+props_obj.select_set(True)
+bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "props.raw.glb"), use_selection=True, export_yup=True, export_normals=False,
+                          export_materials="NONE", export_colors=True, export_attributes=True)
+print("EXPORTED props")
 
 # ------------------------------------------------------------------ bolts and keys: lit like the spot they sit on
 me = hangar.data

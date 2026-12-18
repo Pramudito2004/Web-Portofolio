@@ -3,7 +3,7 @@
 import { Html, Line } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo, useRef } from "react";
-import { NeutralToneMapping } from "three";
+import { AgXToneMapping } from "three";
 import Aircraft from "./Aircraft";
 import Hangar from "./Hangar";
 import Outside from "./Outside";
@@ -148,9 +148,9 @@ function PlanOverlay() {
 export default function Scene({ go }) {
   const plan = useHangar((s) => s.plan);
   return (
-    <Canvas frameloop="demand" shadows="variance" dpr={[1, 1.75]} gl={{ toneMapping: NeutralToneMapping }} camera={{ fov: 40, position: [3, 2, 4] }} onCreated={({ gl }) => { gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production"; }} fallback={null}>
+    <Canvas frameloop="demand" shadows="variance" dpr={[1, 1.75]} gl={{ toneMapping: AgXToneMapping, toneMappingExposure: 0.6 }} camera={{ fov: 40, position: [3, 2, 4] }} onCreated={({ gl }) => { gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production"; }} fallback={null}>
       <color attach="background" args={["#e4e0d6"]} />
-      <fog attach="fog" args={["#c9d6da", 30, 170]} />
+      <fog attach="fog" args={["#c4a58e", 30, 170]} />
       <CameraRig />
       <SpeedWatch />
       <Suspense fallback={null}><Hangar go={go} /></Suspense>

@@ -3,6 +3,15 @@ import HangarStage from "@/components/hangar/HangarStage";
 import PlanGate from "@/components/hangar/PlanGate";
 import css from "@/components/hangar/hangar.module.css";
 
+// CC BY 4.0 asks for the title, the author, a link and the license.
+const SKETCHFAB = [
+  ["Dell P2314H 23\" LED Monitor", "dub", "https://sketchfab.com/3d-models/dell-p2314h-23-led-monitor-bb9d6552c2604ef19fa3d879ca6642e7"],
+  ["Mechanical keyboard", "FelikinRuslan", "https://sketchfab.com/3d-models/mechanical-keyboard-1ba4055c33674567b51b783701ed05ce"],
+  ["Office PC", "fluffyw0lf", "https://sketchfab.com/3d-models/office-pc-69188a48a0b04b18aa015719b0551eaa"],
+  ["Drone_Lipo_battery_4s", "3dArenaRaj", "https://sketchfab.com/3d-models/drone-lipo-battery-4s-2279697ec4b44d75813fd365d96a4e07"],
+  ["Lipo Battery Safe Bag", "kimgd247", "https://sketchfab.com/3d-models/lipo-battery-safe-bag-f5356b9d5d2c4b318b403065b5f1e1cc"],
+];
+
 // Greybox for judging layout and camera. Copy comes from docs/naskah-hanggar.md.
 export const metadata = {
   title: "Hangar greybox",
@@ -170,6 +179,23 @@ export default function HangarPage() {
             <a href="mailto:pramudito.work123@gmail.com">Email me</a>
             <a href={CV}>Download CV</a>
           </div>
+          <details className={css.credits}>
+            <summary>3D credits</summary>
+            <p>
+              Models from Sketchfab under{" "}
+              <a href="https://creativecommons.org/licenses/by/4.0/" rel="license noopener" target="_blank">CC BY 4.0</a>,
+              simplified and re-lit for this page:
+            </p>
+            <ul>
+              {SKETCHFAB.map(([title, author, url]) => (
+                <li key={url}><a href={url} target="_blank" rel="noopener">{title}</a> by {author}</li>
+              ))}
+            </ul>
+            <p>
+              Workshop props and surfaces from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).
+              The hangar, the quadplane and the team&apos;s cases are my own models.
+            </p>
+          </details>
         </Stop>
       </PlanGate>
     </>

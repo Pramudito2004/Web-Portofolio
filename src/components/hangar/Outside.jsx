@@ -24,7 +24,7 @@ export default function Outside() {
       o.rotation.y = r(5) * 6;
       o.updateMatrix();
       trees.current.setMatrixAt(i, o.matrix);
-      trees.current.setColorAt(i, tint.setHSL(0.24 + r(6) * 0.05, 0.28, 0.3 + r(7) * 0.1));
+      trees.current.setColorAt(i, tint.setHSL(0.2 + r(6) * 0.05, 0.3, 0.2 + r(7) * 0.08));
     }
   }, []);
   useFrame(() => { group.current.visible = light.door.value > 0.001; });
@@ -37,7 +37,8 @@ export default function Outside() {
           side={BackSide} depthWrite={false}
           vertexShader="varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }"
           fragmentShader={`varying float h; void main(){
-            vec3 c = mix(vec3(0.72, 0.80, 0.83), vec3(0.17, 0.40, 0.72), smoothstep(0.0, 0.5, h));
+            // late afternoon: amber at the horizon, blue-grey above
+            vec3 c = mix(vec3(0.98, 0.64, 0.40), vec3(0.30, 0.38, 0.54), smoothstep(0.0, 0.45, h));
             gl_FragColor = vec4(c * 1.15, 1.0);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
@@ -46,9 +47,9 @@ export default function Outside() {
       </mesh>
       <group position-z={ROOM.front + 0.01}>
         {[
-          ["#8b9a63", [300, 170], [0, -0.06, 85]],
-          ["#b9b4a8", [16, 12], [0, -0.04, 6]],
-          ["#77787a", [10, 158], [0, -0.03, 91]],
+          ["#6c6f47", [300, 170], [0, -0.06, 85]],
+          ["#9c9184", [16, 12], [0, -0.04, 6]],
+          ["#5d5a58", [10, 158], [0, -0.03, 91]],
         ].map(([color, size, at]) => (
           <mesh key={color} rotation-x={-Math.PI / 2} position={at}>
             <planeGeometry args={size} />
@@ -70,6 +71,6 @@ export default function Outside() {
 const Paint = ({ at, size }) => (
   <mesh rotation-x={-Math.PI / 2} position={[at[0], -0.015, at[1]]}>
     <planeGeometry args={size} />
-    <meshBasicMaterial color="#f1eee4" />
+    <meshBasicMaterial color="#d9cdb9" />
   </mesh>
 );

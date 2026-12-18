@@ -46,7 +46,24 @@ const MARGIN = 0.45;
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const mix = (a, b, k) => a + (b - a) * k;
-export const ease = (k) => k * k * k * (k * (k * 6 - 15) + 10);
+// Gentle at both ends without the quintic rush in the middle.
+export const ease = (k) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(k, 0, 1));
+
+// The camera keeps this far (in plan) from the middle of the aircraft while it travels.
+export const CLEAR = { x: 0, z: (AIRCRAFT_BOX.min[2] + AIRCRAFT_BOX.max[2]) / 2, radius: 1.9 };
+
+/** How far a straight move from a to b must bow out, in plan, to pass around the aircraft. */
+function around(a, b) {
+  const ax = a[0] - CLEAR.x, az = a[2] - CLEAR.z, dx = b[0] - a[0], dz = b[2] - a[2];
+  const length2 = dx * dx + dz * dz;
+  const t = length2 > 1e-9 ? clamp(-(ax * dx + az * dz) / length2, 0, 1) : 0;
+  const cx = ax + dx * t, cz = az + dz * t;
+  const gap = Math.hypot(cx, cz);
+  if (gap >= CLEAR.radius || t <= 0 || t >= 1) return null;
+  // out through the side the move already passes; straight through the middle goes left of the move
+  const [ox, oz] = gap > 1e-3 ? [cx / gap, cz / gap] : [-dz / Math.sqrt(length2), dx / Math.sqrt(length2)];
+  return { x: ox * (CLEAR.radius - gap), z: oz * (CLEAR.radius - gap), at: t };
+}
 
 /** Camera pose for one stop. `local` runs 0..1 while the visitor is at the stop. */
 export function stopPose(stop, aspect, local = 0) {
@@ -82,6 +99,14 @@ export function mixPose(a, b, k, lift = 0) {
   const pos = a.pos.map((v, i) => mix(v, b.pos[i], k));
   const headroom = ROOM.eave - MARGIN - Math.max(a.pos[1], b.pos[1]);
   pos[1] += Math.sin(Math.PI * k) * Math.min(lift, Math.max(0, headroom));
+  const bow = around(a.pos, b.pos);
+  if (bow) {
+    // a smooth bump that peaks where the straight move comes closest
+    const u = k < bow.at ? (0.5 * k) / bow.at : 0.5 + (0.5 * (k - bow.at)) / (1 - bow.at);
+    const s = Math.sin(Math.PI * u);
+    pos[0] = clamp(pos[0] + bow.x * s, -ROOM.x + MARGIN, ROOM.x - MARGIN);
+    pos[2] = clamp(pos[2] + bow.z * s, ROOM.back + MARGIN, ROOM.front - MARGIN);
+  }
   return {
     pos,
     yaw: a.yaw + turn * k,

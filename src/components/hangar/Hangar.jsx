@@ -2,10 +2,12 @@
 
 import { useGLTF, useTexture } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ImageBitmapLoader, SRGBColorSpace, Texture } from "three";
+import Ambient from "./Ambient";
 import { PLATFORM, STOPS, ease } from "./layout";
 import { light } from "./light";
+import Props from "./Props";
 import { createRoom, prepareLightMaps } from "./room";
 import * as draw from "./signs";
 import { useHangar, walk } from "./store";
@@ -127,7 +129,8 @@ export default function Hangar({ go }) {
   useEffect(() => {
     const forget = room.photograph(gl, scene);
     started.current = performance.now();
-    gl.compileAsync(scene, camera); // includes the hidden airfield, so the door opens without a stall
+    // includes the hidden airfield, so the door opens without a stall
+    gl.compileAsync(scene, camera).finally(() => useHangar.setState((s) => ({ ready: { ...s.ready, hangar: true } })));
     invalidate();
     return forget;
   }, [gl, scene, camera, room, invalidate]);
@@ -146,10 +149,11 @@ export default function Hangar({ go }) {
     <group>
       <mesh geometry={nodes.Hangar.geometry} material={room.wall} position={nodes.Hangar.position} scale={nodes.Hangar.scale} />
       <mesh geometry={nodes.Glow.geometry} material={room.panes} position={nodes.Glow.position} scale={nodes.Glow.scale} />
-      <mesh geometry={nodes.Fan_mesh.geometry} material={room.wall} position={nodes.Fan.position} scale={nodes.Fan_mesh.scale} />
+      <Ambient fan={nodes.Fan} blades={nodes.Fan_mesh} material={room.wall} />
       <primitive object={nodes.Door_L} />
       <primitive object={nodes.Door_R} />
       <primitive object={room.floor} />
+      <Suspense fallback={null}><Props /></Suspense>
       {SHADOWS.map(([y, z, size]) => (
         <mesh key={y} rotation-x={-Math.PI / 2} position={[0, y, z]} receiveShadow>
           <planeGeometry args={size} />

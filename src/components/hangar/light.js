@@ -3,6 +3,12 @@ import { Vector2 } from "three";
 // Must match RANGE in assets-src/hangar/encode_light.py.
 const LIGHT_RANGE = "2.5";
 
+// three.js has plain AgX only; the renders used AgX "Medium High Contrast" with a warm late sun.
+// This brings the baked light closer: a little more contrast, a little warmer.
+const GRADE = /* glsl */ `
+  vec3 grade(vec3 l) { return pow(max(l, 0.0), vec3(1.18)) * vec3(1.07, 1.0, 0.88); }
+`;
+
 // Shared by every baked surface, so one write updates the whole building.
 export const light = {
   shut: { value: null }, // light map, door closed
@@ -48,8 +54,9 @@ const baked = /* glsl */ `
   varying float vLook;
   varying vec3 vWorld;
   varying vec3 vPlace;
+  ${GRADE}
   vec3 bakedLight() {
-    return mix(texture2D(shut, vUv).rgb, texture2D(open, vUv).rgb, door) * ${LIGHT_RANGE} * power;
+    return grade(mix(texture2D(shut, vUv).rgb, texture2D(open, vUv).rgb, door) * ${LIGHT_RANGE} * power);
   }
   // Half a step of noise hides the 8-bit steps in the soft light on the walls.
   float dither() { return (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; }
@@ -178,6 +185,70 @@ const floor = /* glsl */ `
     gl_FragColor.rgb += dither();
   }
 `;
+
+// The scanned props (props.glb): colour from one picture (uv), light baked on the vertices,
+// stored as sqrt(light / LIGHT_RANGE) in 8 bits: COLOR_0 with the door shut, _open with it open.
+const propsVertex = /* glsl */ `
+  attribute vec4 _open;
+  varying vec2 vUv;
+  varying vec3 vShut;
+  varying vec3 vOpen;
+  void main() {
+    vUv = uv;
+    vShut = color.rgb * color.rgb;
+    vOpen = _open.rgb * _open.rgb;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const propsFragment = /* glsl */ `
+  uniform sampler2D map;
+  uniform float door;
+  uniform float power;
+  varying vec2 vUv;
+  varying vec3 vShut;
+  varying vec3 vOpen;
+  float dither() { return (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; }
+  ${GRADE}
+  void main() {
+    vec3 lit = grade(mix(vShut, vOpen, door) * ${LIGHT_RANGE} * power);
+    gl_FragColor = vec4((texture2D(map, vUv).rgb + 0.02) * lit, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    gl_FragColor.rgb += dither();
+  }
+`;
+
+/** Shares door and power with the building, so the props dim and brighten with it. */
+export const propsMaterial = (map) => ({
+  vertexShader: propsVertex,
+  fragmentShader: propsFragment,
+  vertexColors: true,
+  uniforms: { map: { value: map }, door: light.door, power: light.power },
+});
+
+// The high windows show the dusk sky; the lamp tubes glow warm. Both live in the Glow mesh.
+export const glowShader = {
+  vertexShader: /* glsl */ `
+    varying vec3 vWorld;
+    void main() {
+      vec4 w = modelMatrix * vec4(position, 1.0);
+      vWorld = w.xyz;
+      gl_Position = projectionMatrix * viewMatrix * w;
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    varying vec3 vWorld;
+    void main() {
+      float pane = step(5.6, abs(vWorld.x));
+      float h = clamp((vWorld.y - 2.77) / 0.66, 0.0, 1.0);
+      vec3 sky = mix(vec3(0.95, 0.62, 0.40), vec3(0.42, 0.50, 0.66), h);
+      gl_FragColor = vec4(mix(vec3(1.6, 1.38, 1.1), sky, pane), 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }
+  `,
+};
 
 export const wallShader = { vertexShader: vertex, fragmentShader: wall, vertexColors: true };
 export const floorShader = {
