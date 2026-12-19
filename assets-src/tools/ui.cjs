@@ -25,6 +25,7 @@ const W = phone ? 390 : 1500, H = 844;
     current: document.querySelector('header nav [aria-current="true"]')?.textContent,
     roam: !!document.querySelector("[data-roam]"),
     folded: !!document.querySelector("[data-folded]"),
+    view: document.querySelector("[data-view]")?.dataset.view,
     over: document.documentElement.scrollWidth - innerWidth,
   }));
   // controls that are on screen and smaller than 44 px either way
@@ -55,22 +56,38 @@ const W = phone ? 390 : 1500, H = 844;
   await go("quadplane", 0.1); await p.waitForTimeout(3500); await shot("4-quadplane");
   {
     const y0 = await p.evaluate(() => scrollY);
-    await p.click("#quadplane button[aria-expanded]"); await p.waitForTimeout(1600);
+    await p.click("#quadplane button[class*=fold]"); await p.waitForTimeout(1600);
     check((await state()).folded, "text folds away"); await shot("5-folded");
     check(await p.evaluate(() => document.getElementById("quadplane").getBoundingClientRect().top <= 2 && document.getElementById("quadplane").getBoundingClientRect().bottom > innerHeight - 2), "folding keeps the visitor at the same stop");
     console.log("small targets (folded)", JSON.stringify(await small()));
     await go("ai-gcs", 0.1); await p.waitForTimeout(2600); await shot("5b-folded-project");
     await go("contact", 0); await p.waitForTimeout(3000); await shot("5c-folded-contact");
     await go("quadplane", 0); await p.waitForTimeout(2600);
-    await p.click("#quadplane button[aria-expanded]"); await p.waitForTimeout(1200);
+    await p.click("#quadplane button[class*=fold]"); await p.waitForTimeout(1200);
     check(!(await state()).folded, "text comes back");
     console.log("scroll moved by folding", Math.round((await p.evaluate(() => scrollY)) - y0));
   }
+  if (phone) {
+    // phones start on the short peek bar: Controls opens the pilot pad, Details the words
+    check((await state()).view === "peek", "phone starts on the peek bar");
+    check(!(await p.isVisible('button[aria-label="Turn left"]')), "peek hides the pilot pad");
+    await p.click('#quadplane button:has-text("Details")'); await p.waitForTimeout(1400);
+    check((await state()).view === "details" && !(await p.isVisible('button[aria-label="Turn left"]')), "Details opens the words without the controls");
+    await p.click('#quadplane button:has-text("Controls")'); await p.waitForTimeout(1400);
+    check((await state()).view === "controls" && (await p.isVisible('button[aria-label="Turn left"]')), "Controls opens the pilot pad");
+    await shot("4a-open");
+  }
   await p.click('button[aria-label="Turn left"]'); await p.waitForTimeout(1500);
-  await p.click("text=Take it apart"); await p.waitForTimeout(4200);
-  check(await p.isVisible("text=Put it back"), "take it apart -> Put it back offered");
+  check(!(await p.isVisible("text=Take it apart")), "Flight tab hides the explode controls");
+  await p.click('#quadplane [role=tab]:has-text("Explode")'); await p.waitForTimeout(300);
+  check(await p.evaluate(() => document.querySelector('#quadplane [role=tab][aria-selected="true"]')?.textContent === "Explode"), "Explode tab selected");
+  check(!(await p.isVisible('button[aria-label="Turn left"]')), "Explode tab hides the flight pad");
+  await p.click("#quadplane button:has-text(\"Take it apart\")"); await p.waitForTimeout(4200);
+  check(await p.isVisible("#quadplane button:has-text(\"Put it back\")"), "take it apart -> Put it back offered");
   await shot("4b-apart");
-  await p.click("text=Put it back"); await p.waitForTimeout(3000);
+  await p.click("#quadplane button:has-text(\"Put it back\")"); await p.waitForTimeout(3000);
+  await p.focus('#quadplane [role=tab]:has-text("Explode")'); await p.keyboard.press("ArrowLeft"); await p.waitForTimeout(200);
+  check(await p.evaluate(() => document.activeElement?.textContent === "Flight" && document.activeElement.getAttribute("aria-selected") === "true"), "arrow keys move between the tabs");
   await p.click("#quadplane >> text=Next ›"); await p.waitForTimeout(2600);
   check((await state()).current?.includes("Desk"), "Next goes on to the desk");
   await p.click("#desk >> text=‹ Back"); await p.waitForTimeout(2600);
@@ -78,12 +95,30 @@ const W = phone ? 390 : 1500, H = 844;
 
   await go("ai-gcs", 0.1); await p.waitForTimeout(3000); await shot("6-project");
   console.log("small targets (project)", JSON.stringify(await small()));
+  // a case in tabs: one answer at a time
+  if (phone) await p.click('#ai-gcs button:has-text("Details")'); else await p.click("#ai-gcs summary");
+  await p.waitForTimeout(800);
+  await p.click('#ai-gcs [role=tab]:has-text("My part")'); await p.waitForTimeout(300);
+  check(await p.evaluate(() => { const v = [...document.querySelectorAll("#ai-gcs [role=tabpanel]")].filter((e) => !e.hidden); return v.length === 1 && v[0].textContent.includes("WebSocket bridge"); }), "case tabs show one answer at a time");
+  check(await p.isVisible('#ai-gcs a[href="/details#ai-gcs"]'), "the case links to its page");
   await go("toolbox", 0.1); await p.waitForTimeout(3000); await shot("7-toolbox");
+  check((await state()).view === undefined || (await state()).view === "peek", "a new stop opens on its short bar");
+  await p.click('#toolbox button:has-text("UAV")'); await p.waitForTimeout(1800);
+  check(await p.evaluate(() => document.querySelector('#toolbox button[aria-pressed="true"]')?.textContent.includes("UAV")), "a group chip focuses its part of the board");
+  await shot("7b-toolbox-uav");
+  await p.click('#toolbox button:has-text("UAV")'); await p.waitForTimeout(1500);
+  check(await p.evaluate(() => !document.querySelector('#toolbox button[aria-pressed="true"]')), "the same chip again shows the whole board");
   await go("wall", 0.1); await p.waitForTimeout(3000); await shot("8-wall");
 
   // the end of the page
   await go("contact", 0); await p.waitForTimeout(3500); await shot("9-contact");
   console.log("small targets (contact)", JSON.stringify(await small()));
+  if (phone) {
+    // the last stop opens on its peek bar; the credits sit in its Details
+    check((await state()).view === "peek", "leaving the quadplane returns to the peek bar");
+    await p.click('#contact button:has-text("Details")'); await p.waitForTimeout(1200);
+    check((await state()).view === "details", "Details opens the last stop");
+  }
   await p.click("#contact summary"); await p.waitForTimeout(400);
   check(await p.evaluate(() => document.querySelector("#contact details")?.open), "3D credits open");
   await p.click("#contact summary");
@@ -92,11 +127,22 @@ const W = phone ? 390 : 1500, H = 844;
   await p.click("[data-tour] >> text=Stop"); await p.waitForTimeout(600);
   check(!(await p.isVisible("text=Replaying the tour")), "Stop ends the replay");
   await go("contact", 0); await p.waitForTimeout(2000);
+  if (phone) {
+    check(await p.isVisible('#contact a[href^="mailto:"]'), "Email me stays on the last stop's short bar");
+    await p.click('#contact button:has-text("Details")'); await p.waitForTimeout(1000);
+  }
   await p.click("text=Back to the aircraft"); await p.waitForTimeout(3000);
   check((await state()).current?.includes("Aircraft"), "Back to the aircraft");
   await go("contact", 0); await p.waitForTimeout(1500);
+  if (phone) { await p.click('#contact button:has-text("Details")'); await p.waitForTimeout(1000); }
   await p.click("text=Free roam 360°"); await p.waitForTimeout(1500);
   check((await state()).roam, "Free roam from the end"); await p.keyboard.press("Escape"); await p.waitForTimeout(1000);
+
+  if (phone) {
+    await go("contact", 0); await p.waitForTimeout(1500);
+    await p.click('#contact button:has-text("Details")'); await p.waitForTimeout(1200);
+    check((await state()).view === "peek", "Details again folds back to the peek bar");
+  }
 
   // keyboard: the first Tab stops land in the menu and show a focus ring
   await go("aircraft", 0.1); await p.waitForTimeout(1500);

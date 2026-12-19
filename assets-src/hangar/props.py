@@ -3,7 +3,9 @@
 Used by build_hangar.py. The raw files live in the git-ignored assets-src/downloads/:
   polyhaven/models/<id>/   glTF at 1k, fetched by props-trial/dl.sh
   dell_p2314h.glb          from the Sketchfab zip (dub), source/dell_rend5.glb
-  office_pc.glb, mechanical_keyboard.glb, lipo_battery_safe_bag.glb, drone_lipo_battery_4s.glb
+  office_pc.glb, mechanical_keyboard.glb, lipo_battery_safe_bag.glb, drone_lipo_battery_4s.glb,
+  pelican_case.glb, euro_container.glb, organizer.glb (the bench's lower shelf; wall_light.glb is used by
+  picture_light.mjs for the award wall). Authors and licences: docs/asset-credits.md.
 Coordinates are three.js (x right, y up, z towards the door); P() converts them to Blender.
 """
 import glob
@@ -268,10 +270,25 @@ def add():
     sketchfab("drone_lipo_battery_4s", 0.19, drop=("Plane bg_floor",))      # body about 12 cm, leads included
     place("drone_lipo_battery_4s", (0.72, 0.9, -5.72), 30, tilt=(0, 90), drop=-0.027)   # laid on its side
 
-    # under the workbench: ammo cans for batteries and small parts, where the carton was
-    for x, yaw in ((0.98, 0), (1.09, 3), (1.2, -4)):
-        place("ammo_box", (x, 0.293, -6.0), yaw)
+    # The workbench's lower shelf (top at y 0.293, legs at x -2.65, -0.1 and 2.45, 0.56 m clear under the top).
+    # Under the logbook: a hard equipment case, its latches to the room, and a blue Euro stacking tote.
+    sketchfab("pelican_case", 0.53)                                          # as a Pelican 1520: 53 x 45 x 20 cm
+    place("pelican_case", (-2.05, SHELF, -6.08), 182)                        # its latches face +y in the file
+    sketchfab("euro_container", 0.602)                                       # 600 x 400 x 230 mm, true size
+    place("euro_container", (-1.2, SHELF, -6.07), -2)
+    # Under the pegboard: an open metal toolbox, a small 400 x 300 Euro tote for parts, one ammo can for batteries at the
+    # front edge (in the shelf's shade a row of them read as black blocks) with a 4S LiPo lying before
+    # it, and a three-drawer parts organizer.
+    place("metal_toolbox", (0.35, SHELF, -6.08), 4)                          # lid open towards the wall
+    place("euro_container", (0.93, SHELF, -6.1), 3, scale=0.667)             # the crate's lattice breaks up when thinned
+    place("ammo_box", (1.42, SHELF, -6.0), 68)                               # handle and latch towards the room
+    place("drone_lipo_battery_4s", (1.37, SHELF, -5.83), 14, tilt=(0, 90), drop=-0.027)
+    sketchfab("organizer", 0.40)                                             # about 30 x 34 x 40 cm, drawers to the room
+    place("organizer", (1.9, SHELF, -6.1), -3)
     return made
+
+
+SHELF = 0.293
 
 
 def desk_lamp():
@@ -305,10 +322,11 @@ def desk_lamp():
 RATIO = {
     "cardboard_box_01": 0.02, "plastic_crate_03": 0.096, "dell_p2314h": 0.12, "tool_cart": 0.102, "desk_lamp_arm_01": 0.072,
     "power_box_01": 0.072, "lipo_battery_safe_bag": 0.054, "mechanical_keyboard": 0.18, "metal_tool_chest": 0.132,
-    "hand_truck": 0.114, "ammo_box": 0.108, "plastic_container": 0.15, "modular_electric_cables": 0.18,
+    "hand_truck": 0.114, "ammo_box": 0.3, "plastic_container": 0.15, "modular_electric_cables": 0.18,
     "drone_lipo_battery_4s": 0.12, "plastic_jerrycan": 0.12, "industrial_pastic_container": 0.12, "metal_stool_02": 0.132,
     "worn_metal_rack": 0.36, "clipboard": 0.09, "plastic_crate_02": 0.12, "lubricant_spray": 0.12, "pliers": 0.15,
     "screwdriver": 0.18, "measuring_tape_01": 0.21, "bench_vice_01": 0.36, "fire_alarm": 0.21, "combination_wrench": 0.24,
+    "pelican_case": 0.7, "euro_container": 0.7, "organizer": 1.0, "metal_toolbox": 0.16,
 }
 
 
@@ -359,7 +377,7 @@ def _atlas(reps, size, pad=6):
 
     def dims(d, density):
         if not d["tex"] or d["area"] <= 0:
-            return 4, 4
+            return 8, 8
         wu, wv = max(d["hi"][0] - d["lo"][0], 1e-3), max(d["hi"][1] - d["lo"][1], 1e-3)
         side = density * math.sqrt(d["area"])
         a = math.sqrt(max(0.125, min(8.0, wu / wv)))
@@ -401,6 +419,24 @@ def _atlas(reps, size, pad=6):
                     fu = fv = 0.5
                 dst.data[li].uv = ((x + 0.5 + fu * (w - 1)) / size, (y + 0.5 + fv * (h - 1)) / size)
         me.uv_layers.active = dst
+    return {name: best[name] for name, d in info.items() if not d["tex"]}
+
+
+def _srgb(c):
+    return c * 12.92 if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+
+
+def _specks(img, specks, colours, size):
+    """Paints each plain colour's tile by hand. Its faces all sit on one point of the tile, so they
+    cover no pixel and the bake leaves the tile to the margin of whatever lies next to it."""
+    px = list(img.pixels)
+    for name, (x, y, w, h) in specks.items():
+        rgb = [_srgb(max(0.0, min(1.0, v))) for v in colours.get(name, (0.3, 0.3, 0.3))]
+        for j in range(y, y + h):
+            for i in range(x, x + w):
+                o = (j * size + i) * 4
+                px[o:o + 3] = rgb
+    img.pixels = px
 
 
 def bake_color(path, size):
@@ -423,8 +459,13 @@ def bake_color(path, size):
             for i, m in enumerate(me.materials):
                 if m is None or not m.use_nodes:
                     me.materials[i] = spare
-    _atlas(reps, size)
+    specks = _atlas(reps, size)
     mats = {m for o in reps for m in o.data.materials if m}
+    plain = {}                                                        # read before the emission nodes go in
+    for m in mats:
+        b = next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if b is not None:
+            plain[m.name] = tuple(b.inputs["Base Color"].default_value)[:3]
     for m in mats:
         nt = m.node_tree
         b = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
@@ -467,6 +508,8 @@ def bake_color(path, size):
     bpy.ops.object.bake(type="EMIT", use_clear=True)
     scene.cycles.samples, scene.render.bake.margin = keep
     bpy.data.objects.remove(one)
+    _specks(img, specks, plain, size)
+    print("SPECKS painted", len(specks))
     img.filepath_raw, img.file_format = path, "PNG"
     img.save()
     print("BAKED props colour", size, "from", len(reps), "meshes")

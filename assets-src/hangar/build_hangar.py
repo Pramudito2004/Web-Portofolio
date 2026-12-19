@@ -637,8 +637,8 @@ def carton(x, y, z, w, h, d, yaw=0.0, label=True):
         close.box(at(w * 0.18, h * 0.6, d / 2 + 0.0026), (w * 0.22, h * 0.07, 0.001), "dark", (0, yaw, 1.5))
 
 
-for x, lid, yaw in ((-2.1, "green", 2), (-1.35, "blue", -3), (0.45, "green", 4), (1.9, "grey", -2)):     # parts boxes, from the team photo
-    crate(x, 0.293, BZ + 0.02, 0.54, 0.27, 0.42, lid, yaw)
+# The bench's lower shelf holds real cases, totes and toolboxes from props.py now (the four home-made
+# parts boxes read as plain blocks up close); the carton there was already taken out by props.REMOVE.
 carton(1.12, 0.293, BZ + 0.05, 0.36, 0.2, 0.3, -6)
 
 bx, by, bz = -1.7, 1.045, -5.98                                              # open logbook on a slope

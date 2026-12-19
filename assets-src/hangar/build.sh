@@ -9,6 +9,7 @@ WORK="$1"; SAMPLES="${2:-1500}"; SIZE="${3:-2048}"
 "$BLENDER" -b --python assets-src/hangar/encode_light.py -- "$WORK" "$SIZE" | grep -E "LIGHT|Error|line " || true
 node assets-src/optimize.mjs "$WORK/hangar.raw.glb" public/models/hangar.glb
 node assets-src/optimize.mjs "$WORK/props.raw.glb" public/models/props.glb
+node assets-src/hangar/strip_stands.mjs public/models/props.glb     # the Dell bases and leads: DeskStands.jsx draws them
 node -e '
 const sharp = require("sharp"), [dir, size] = process.argv.slice(1);
 // AVIF, because WebP leaves pink and green blocks in the soft light on the walls.

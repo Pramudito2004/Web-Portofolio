@@ -1,5 +1,6 @@
 "use client";
 
+import { useGLTF } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -13,7 +14,8 @@ import * as draw from "./signs";
 import { useHangar } from "./store";
 
 // The four awards in their frames on the right wall (build_hangar.py: Award_0..3, 0.9 x 0.58 m of paper
-// in a 1.0 x 0.68 m wooden frame). Each becomes a shadow box under its own picture light.
+// in a 1.0 x 0.68 m wooden frame, two rows: 0 and 1 on top). Each becomes a shadow box; the top row hangs
+// under picture lights.
 // Words from docs/naskah-hanggar.md.
 const AWARDS = [
   { over: "KRTI 2024 · Region 1", title: "2nd Place", note: "National flying robot contest", detail: "With the Bengawan UV team", kind: "medal", mark: "2", tone: "#c99a3c", ribbon: ["#a5323a", "#efe9df"] },
@@ -25,6 +27,11 @@ const W = 0.9, H = 0.58;
 const WALL = -0.0145; // the wall's face, in the frame's own space (+z points into the room)
 const TILT = 0.035; // radians, at most, towards the pointer
 const WALL_STOP = STOPS.findIndex((s) => s.id === "wall");
+// "Wall Light" by jeffbas (Sketchfab, CC BY 4.0), made light by assets-src/hangar/picture_light.mjs:
+// Lamp = wall plate, curved arms and hood (0.39 m long, 0.35 m out from the wall), Bulb = the strip under
+// the hood. In its own space the plate's back is at z -0.352, centred on x 0.194, its foot at y 0.238.
+const LAMP_MODEL = "/models/picture-light.glb";
+const LAMP_AT = [-0.194, 0.37 - 0.238, WALL + 0.352]; // the plate on the wall, its foot 3 cm over the frame's top edge
 
 const follow = (v, to, rate, dt) => v + (to - v) * (1 - Math.exp(-rate * dt));
 const pointer = (on) => () => { document.body.style.cursor = on ? "pointer" : ""; };
@@ -56,14 +63,8 @@ function makeKit() {
   }
   const fillet = mergeGeometries(strips);
   strips.forEach((g) => g.dispose());
-  const arm = new CylinderGeometry(0.006, 0.006, 0.13, 8).rotateX(Math.PI / 2).translate(0, 0.43, WALL + 0.065);
-  const bar = new CylinderGeometry(0.016, 0.016, 0.44, 16).rotateZ(Math.PI / 2).translate(0, 0.42, WALL + 0.13);
-  const lamp = mergeGeometries([arm, bar]);
-  arm.dispose();
-  bar.dispose();
   return {
     fillet,
-    lamp,
     plaque: new PlaneGeometry(W - 0.02, H - 0.02),
     coin: new CylinderGeometry(0.088, 0.088, 0.012, 48).rotateX(Math.PI / 2),
     seal: new CylinderGeometry(0.082, 0.09, 0.016, 20).rotateX(Math.PI / 2),
@@ -71,14 +72,14 @@ function makeKit() {
     band: new PlaneGeometry(0.05, 0.16),
     glow: new PlaneGeometry(1.5, 1.25),
     gold: new MeshStandardMaterial({ color: "#c99a3c", metalness: 1, roughness: 0.32 }),
-    brass: new MeshStandardMaterial({ color: "#8c6a3a", metalness: 1, roughness: 0.4 }),
+    brass: new MeshStandardMaterial({ color: "#a07a43", metalness: 1, roughness: 0.34 }),
     bulb: new MeshBasicMaterial({ color: "#fff1d6" }),
     light: new MeshBasicMaterial({ map: pool(), transparent: true, blending: AdditiveBlending, depthWrite: false, opacity: 0.42, color: "#ffcf96" }),
     paper: new MeshStandardMaterial({ color: "#f2eee6", roughness: 0.8 }),
   };
 }
 
-function Award({ anchor, award, kit, font, go }) {
+function Award({ anchor, award, kit, lamp, lit, font, go }) {
   const group = useRef(null);
   const tilt = useRef({ x: 0, y: 0, lift: 0, want: [0, 0, 0] });
   const invalidate = useThree((s) => s.invalidate);
@@ -137,12 +138,17 @@ function Award({ anchor, award, kit, font, go }) {
   const emblem = [-W / 2 + 0.2 * W, 0.017, 0.016]; // where signs.award leaves room for it
   return (
     <group position={anchor.position} quaternion={anchor.quaternion}>
-      {/* the picture light and its pool on the wall and over the frame */}
-      <mesh geometry={kit.lamp} material={kit.brass} />
-      <mesh position={[0, 0.405, WALL + 0.13]} scale={[0.4, 0.006, 0.006]} material={kit.bulb}>
-        <boxGeometry />
-      </mesh>
-      <mesh geometry={kit.glow} material={kit.light} position={[0, -0.1, WALL + 0.001]} />
+      {/* the picture light on its wall plate, and its pool on the wall and over the frame: the top row
+          only, as the rows are 8 cm apart and a lamp there would hang in front of the frame above */}
+      {lit && (
+        <>
+          <group position={LAMP_AT}>
+            <mesh geometry={lamp.body} material={kit.brass} />
+            <mesh geometry={lamp.bulb} material={kit.bulb} />
+          </group>
+          <mesh geometry={kit.glow} material={kit.light} position={[0, -0.06, WALL + 0.001]} />
+        </>
+      )}
       <group ref={group}>
         <mesh
           geometry={kit.plaque} material={own.face}
@@ -174,6 +180,28 @@ function Award({ anchor, award, kit, font, go }) {
 /** The award wall: four shadow boxes, each under a picture light; point at one and it leans towards you. */
 export default function Awards({ nodes, go }) {
   const kit = useMemo(() => makeKit(), []);
+  // The lamp's two parts as plain geometry in the model's own space (the compressed file keeps a scale
+  // and an offset on each node), shared by all four frames.
+  const { scene } = useGLTF(LAMP_MODEL, false, true);
+  const lamp = useMemo(() => {
+    scene.updateMatrixWorld(true);
+    const part = (name) => {
+      const o = scene.getObjectByName(name);
+      return o.geometry.clone().applyMatrix4(o.matrixWorld);
+    };
+    return { body: part("Lamp"), bulb: part("Bulb") };
+  }, [scene]);
+  useEffect(() => () => { lamp.body.dispose(); lamp.bulb.dispose(); }, [lamp]);
+  // The bulbs and their pools follow the hangar's own lights as they warm up (reached through a ref:
+  // the frame loop changes them).
+  const glow = useRef(null);
+  useEffect(() => { glow.current = kit; }, [kit]);
+  useFrame(() => {
+    const g = glow.current, k = light.power.value;
+    if (!g) return;
+    g.bulb.color.setRGB(k, 0.945 * k, 0.84 * k);
+    g.light.opacity = 0.42 * k;
+  });
   const [font, setFont] = useState(draw.fontReady);
   useEffect(() => {
     let alive = true;
@@ -186,5 +214,7 @@ export default function Awards({ nodes, go }) {
       v.dispose?.();
     }
   }, [kit]);
-  return AWARDS.map((award, i) => <Award key={award.title} anchor={nodes[`Award_${i}`]} award={award} kit={kit} font={font} go={go} />);
+  return AWARDS.map((award, i) => <Award key={award.title} anchor={nodes[`Award_${i}`]} award={award} kit={kit} lamp={lamp} lit={i < 2} font={font} go={go} />);
 }
+
+useGLTF.preload(LAMP_MODEL, false, true);

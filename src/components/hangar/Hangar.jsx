@@ -7,6 +7,7 @@ import { ImageBitmapLoader, SRGBColorSpace, Texture } from "three";
 import Ambient from "./Ambient";
 import Awards from "./Awards";
 import Board from "./Board";
+import DeskStands from "./DeskStands";
 import Diegetic from "./Diegetic";
 import { PLATFORM, STOPS, ease } from "./layout";
 import { light } from "./light";
@@ -168,6 +169,7 @@ export default function Hangar({ go }) {
       ))}
       <Board go={go} />
       <Diegetic go={go} />
+      <DeskStands />
       <Awards nodes={nodes} go={go} />
       {wallSeen && PHOTOS.map((src, i) => <Photo key={src} src={src} anchor={nodes[`Photo_${i}`]} wait={i * 180} go={go} />)}
     </group>

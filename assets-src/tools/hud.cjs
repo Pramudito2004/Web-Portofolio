@@ -35,7 +35,8 @@ const phone = process.argv[2] === "phone";
   if (!phone) {
     await p.click('button[aria-label="Turn left"]'); await p.waitForTimeout(700); await shot("5-turning");
     await p.waitForTimeout(2500);
-    await p.click("text=Take it apart"); await p.waitForTimeout(4500); await shot("6-apart");
+    await p.click('#quadplane [role=tab]:has-text("Explode")');
+    await p.click('#quadplane button:has-text("Take it apart")'); await p.waitForTimeout(4500); await shot("6-apart");
     await p.click("#quadplane >> text=Next ›"); await p.waitForTimeout(250); await go("quadplane", 0.1); // the click leaves the stop; come straight back to watch
     await p.waitForTimeout(500); await shot("7-reassembling"); await p.waitForTimeout(2000); await shot("8-reassembled");
   }

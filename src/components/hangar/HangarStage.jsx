@@ -58,6 +58,14 @@ function Loading() {
 }
 
 /** Small drawn sign for "turn the view round": an orbit with an arrow. */
+// Reset view: a ring with an arrow head, the view coming back round to its own angle.
+const Recentre = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M3.5 9a5.5 5.5 0 1 0 1.8-4.1" />
+    <path d="M3.2 2.6v2.8H6" />
+  </svg>
+);
+
 const Orbit = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
     <ellipse cx="12" cy="12" rx="9.5" ry="4.5" strokeDasharray="44 8" />
@@ -83,6 +91,9 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 export function stopTour() {
   if (!touring) return;
   touring = 0;
+  // The replay's own smooth scroll stops where it is. Left running, it kept pulling the page towards
+  // its next stop against whatever the visitor did next (Lenis: reset() before anything else scrolls).
+  lenis?.reset();
   useHangar.setState({ touring: false });
 }
 
@@ -137,6 +148,13 @@ export default function HangarStage() {
   const dragged = useHangar((s) => s.dragged);
   const stats = useRef(null);
 
+  // Choosing a group of the pegboard (StackChips) glides the camera there, level, without the jump's lift.
+  useEffect(() => useHangar.subscribe((s, was) => {
+    if (s.focus === was.focus || !walk.pose || calm()) return;
+    walk.jump = { pose: walk.pose, since: performance.now(), lift: 0 };
+    move();
+  }), []);
+
   useEffect(() => useHangar.subscribe((s, was) => {
     if (s.roam === was.roam) return;
     Object.assign(look, { turn: 0, tilt: 0, zoom: 1 });
@@ -176,9 +194,24 @@ export default function HangarStage() {
     const sections = STOPS.map((s) => document.getElementById(s.id));
     let boxes = [];
     let lastY = window.scrollY, way0 = 1, settle = 0;
+    // The screen height the walk is measured in: the small viewport (100svh), which does not change
+    // when a phone's address bar slides in and out. window.innerHeight does, and made every stop
+    // boundary move under the visitor's finger while scrolling.
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:absolute;top:0;left:0;width:0;height:100svh;visibility:hidden;pointer-events:none";
+    document.body.appendChild(probe);
+    let vh = probe.offsetHeight || window.innerHeight;
+    // Only the current stop's caption shows; the others fade out where they are (CSS [data-on]).
+    let shown = -1;
+    const show = (i) => {
+      if (i === shown) return;
+      sections[shown]?.removeAttribute("data-on");
+      sections[i]?.setAttribute("data-on", "");
+      shown = i;
+    };
 
     const update = () => {
-      const place = locate(window.scrollY, window.innerHeight, boxes);
+      const place = locate(window.scrollY, vh, boxes);
       if (still) {
         // Reduced motion: cut from stop to stop, no travelling and no takeoff.
         place.index = Math.min(STOPS.length - 1, place.index + Math.round(place.travel));
@@ -186,8 +219,13 @@ export default function HangarStage() {
         place.local = 0;
       }
       Object.assign(walk, place);
-      const stop = place.index + Math.round(place.travel);
-      const { stop: was, wallSeen, apart } = useHangar.getState();
+      const { stop: was, wallSeen, apart, view, focus } = useHangar.getState();
+      // Which stop the visitor is at changes past 60% of the way to the next one, and back below 40%:
+      // a finger resting near the middle no longer flips the caption, the menu and the aircraft to and fro.
+      const at = place.index + place.travel;
+      let stop = Math.round(at);
+      if (Math.abs(stop - was) === 1 && Math.abs(at - was) < 0.6) stop = was;
+      show(stop);
       if (stop !== was || (stop >= PHOTOS_FROM && !wallSeen)) {
         // Leaving the Quadplane stop puts a taken-apart aircraft back together, part by part,
         // and sends a flown aircraft home: over its cart, nose to the door, the short way round.
@@ -195,7 +233,11 @@ export default function HangarStage() {
         useHangar.setState({
           stop, wallSeen: wallSeen || stop >= PHOTOS_FROM, ...(apart && away && { apart: false }),
           ...(away && { pilot: { x: 0, y: 0, z: 0, yaw: Math.round(craft.yaw / 360) * 360 }, flying: false, limit: false }),
+          // Each stop opens on its short bar: a case opened at one stop does not follow the visitor to the next.
+          ...(stop !== was && view !== "peek" && { view: "peek" }),
+          ...(stop !== was && focus && { focus: null }),
         });
+        if (stop !== was) sections[was]?.querySelectorAll("details[data-more]").forEach((d) => { d.open = false; });
       }
       move();
       // The takeoff never strands the visitor halfway: once the scrolling stops, it finishes the way it was going.
@@ -214,8 +256,7 @@ export default function HangarStage() {
       }, 450);
     };
     const measure = () => {
-      // Text taller than the screen scrolls into view first, then pins by its bottom edge.
-      for (const { firstElementChild: pin } of sections) pin.style.top = `${Math.min(0, window.innerHeight - pin.offsetHeight)}px`;
+      vh = probe.offsetHeight || window.innerHeight;
       boxes = sections.map((el) => ({ top: el.offsetTop, height: el.offsetHeight }));
       update();
     };
@@ -226,6 +267,9 @@ export default function HangarStage() {
     window.addEventListener("scroll", update, { passive: true });
     measure();
     if (!still) lenis = new Lenis({ autoRaf: true });
+    // Arriving with a stop in the address (the /details page links back to its stop): go straight there.
+    const arrival = window.location.hash.slice(1);
+    if (STOPS.some((s) => s.id === arrival)) requestAnimationFrame(() => go(arrival));
 
     const links = (e) => {
       const id = e.target.closest?.('a[href^="#"]')?.hash.slice(1);
@@ -242,16 +286,16 @@ export default function HangarStage() {
       stopTour();
     };
     for (const type of ["wheel", "touchstart", "keydown", "pointerdown"]) window.addEventListener(type, interrupt, { passive: true });
+    // Lenis gives way to a finger or the wheel by itself, but not to the keyboard: a key that scrolls
+    // during a smooth jump (Next, a menu link) stops that jump first, so the two never pull apart.
+    const SCROLL_KEYS = ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "];
+    const keys = (e) => { if (SCROLL_KEYS.includes(e.key) && lenis?.isScrolling === "smooth") lenis.reset(); };
+    window.addEventListener("keydown", keys);
     const escape = (e) => { if (e.key === "Escape" && useHangar.getState().roam) setRoam(false); };
     window.addEventListener("keydown", escape);
 
-    // Each panel's lines come in one after another the first time it shows.
-    const root = document.querySelector(`.${css.walk}`);
-    root?.setAttribute("data-reveal", "");
-    const seen = new IntersectionObserver((entries) => {
-      for (const e of entries) if (e.isIntersecting) { e.target.setAttribute("data-in", ""); seen.unobserve(e.target); }
-    }, { threshold: 0.25 });
-    root?.querySelectorAll(`.${css.panel}`).forEach((el) => seen.observe(el));
+    // Each caption's lines come in one after another as its stop becomes the current one (CSS).
+    document.querySelector(`.${css.walk}`)?.setAttribute("data-reveal", "");
 
     const timer = setInterval(() => {
       if (stats.current) stats.current.textContent = `${meter.fps || "–"} fps · ${meter.calls} draw calls · ${Math.round(meter.triangles / 1000)}k triangles · ${useHangar.getState().quality}`;
@@ -263,7 +307,8 @@ export default function HangarStage() {
       document.removeEventListener("click", links);
       for (const type of ["wheel", "touchstart", "keydown", "pointerdown"]) window.removeEventListener(type, interrupt);
       window.removeEventListener("keydown", escape);
-      seen.disconnect();
+      window.removeEventListener("keydown", keys);
+      probe.remove();
       clearTimeout(settle);
       stopTour();
       clearInterval(timer);
@@ -312,7 +357,11 @@ export default function HangarStage() {
             <>
               {/* shown until the visitor has tried it once */}
               {!dragged && <span className={css.hint360}><Orbit />Drag to look around</span>}
-              {turned && <button type="button" onClick={() => { Object.assign(look, { turn: Math.round(look.turn / (2 * Math.PI)) * 2 * Math.PI, tilt: 0, zoom: 1 }); useHangar.setState({ turned: false }); move(); }}>Reset view</button>}
+              {turned && (
+                <button type="button" className={css.reset} onClick={() => { Object.assign(look, { turn: Math.round(look.turn / (2 * Math.PI)) * 2 * Math.PI, tilt: 0, zoom: 1 }); useHangar.setState({ turned: false }); move(); }}>
+                  <Recentre /><span>Reset view</span>
+                </button>
+              )}
             </>
           ) : null}
         </div>

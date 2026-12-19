@@ -7,7 +7,7 @@ import { AgXToneMapping, Vector3 } from "three";
 import Aircraft from "./Aircraft";
 import Hangar from "./Hangar";
 import Outside from "./Outside";
-import { ORBIT, STOPS, ZONES, ease, isWide, mixPose, orbitPose, roamPose, stopPose, walkPose } from "./layout";
+import { ORBIT, SHEET_MODES, STOPS, ZONES, ease, isWide, mixPose, orbitPose, roamPose, stopPose, walkPose } from "./layout";
 import { craft, look, meter, useHangar, walk } from "./store";
 
 const PLAN_AT = { at: [0, 0, 0.25], from: [0, 1, 0.0001] };
@@ -174,22 +174,34 @@ function CameraRig() {
     return () => { delete window.__hangarProject; };
   }, [camera, size]);
 
-  const eye = useRef({ turn: 0, tilt: 0, zoom: 1, roam: 0, fold: 0 });
+  const eye = useRef({ turn: 0, tilt: 0, zoom: 1, roam: 0, sheet: { open: 1, peek: 0, controls: 0, fold: 0 } });
 
   useFrame(({ camera, size, gl }, delta) => {
     const dt = Math.min(delta, 0.05);
     const aspect = size.width / size.height;
-    // When the text folds away, the subject moves into the space it leaves.
+    // When the text folds away or opens, the subject moves into the space it leaves (eased per state).
     const e0 = eye.current;
-    const folded = !useHangar.getState().sheet;
-    e0.fold = follow(e0.fold, folded ? 1 : 0, 6, dt);
-    if (Math.abs(e0.fold - (folded ? 1 : 0)) < 1e-4) e0.fold = folded ? 1 : 0;
-    let pose = e0.fold === 0 ? walkPose(walk, aspect) : e0.fold === 1 ? walkPose(walk, aspect, true)
-      : mixPose(walkPose(walk, aspect), walkPose(walk, aspect, true), ease(e0.fold));
-    if (e0.fold > 0 && e0.fold < 1) invalidate();
+    const state = useHangar.getState();
+    const mode = !state.sheet ? "fold" : isWide(aspect) || state.view === "details" ? "open" : state.view;
+    let easing = false;
+    for (const m of SHEET_MODES) {
+      const want = m === mode ? 1 : 0;
+      e0.sheet[m] = follow(e0.sheet[m], want, 6, dt);
+      if (Math.abs(e0.sheet[m] - want) < 1e-4) e0.sheet[m] = want;
+      else easing = true;
+    }
+    let pose = null, weight = 0;
+    for (const m of SHEET_MODES) {
+      const w = e0.sheet[m];
+      if (w <= 0) continue;
+      const p = walkPose(walk, aspect, m, craft.apart, state.focus);
+      weight += w;
+      pose = pose ? mixPose(pose, p, w / weight) : p;
+    }
+    if (easing) invalidate();
     if (walk.jump) {
       const k = Math.min(1, (performance.now() - walk.jump.since) / 1000 / JUMP_SECONDS);
-      pose = mixPose(walk.jump.pose, pose, ease(k), 1);
+      pose = mixPose(walk.jump.pose, pose, ease(k), walk.jump.lift ?? 1);
       if (k === 1) walk.jump = null;
       invalidate();
     }
@@ -231,6 +243,14 @@ function CameraRig() {
       (-view.shift[0] * size.width) / 2, (view.shift[1] * size.height) / 2,
       size.width, size.height,
     );
+    // Checks only (.shots/desk.cjs): a close look at one spot, set from the test as window.__hangarClose.
+    const close = process.env.NODE_ENV !== "production" && window.__hangarClose;
+    if (close) {
+      camera.position.set(...close.pos);
+      camera.lookAt(...close.at);
+      camera.fov = close.fov || 35;
+      camera.clearViewOffset();
+    }
     if (marker.current) {
       marker.current.visible = plan;
       marker.current.position.set(pose.pos[0], 2.2, pose.pos[2]);

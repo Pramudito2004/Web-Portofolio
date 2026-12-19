@@ -2,11 +2,14 @@
 
 /* The old site's chrome and scroll behaviour do not belong on this page. */
 :global(body):has(.stage) > :global(nav),
-:global(body):has(.stage) > :global(footer) { display: none; }
+:global(body):has(.stage) > :global(footer),
+:global(body):has(.doc) > :global(nav),
+:global(body):has(.doc) > :global(footer) { display: none; }
 :global(html):has(.stage) { scroll-behavior: auto; }
 :global(html):has(.stage[data-roam]) { overflow: hidden; }
 
-.stage { position: fixed; inset: 0; height: 100lvh; }
+/* the visible screen, under the browser's own bars: the safe areas are handled by the chrome on top */
+.stage { position: fixed; inset: 0; height: 100vh; height: 100dvh; }
 /* Only sideways drags turn the view on a touch screen; the rest scrolls the page. */
 .stage canvas { touch-action: pan-y; }
 .stage[data-orbit] canvas, .stage[data-roam] canvas { cursor: grab; }
@@ -15,6 +18,7 @@
 .stage[data-mode="lite"] { background: #cbbfb2 url("/images/hangar-poster.jpg") 68% 50% / cover no-repeat; }
 .stage[data-mode="check"] { background: #e9e3d9; }
 :global(body):has(.stage[data-mode="lite"]) .controls .pilot,
+:global(body):has(.stage[data-mode="lite"]) .controls .tabs,
 :global(body):has(.stage[data-mode="lite"]) .controls label,
 :global(body):has(.stage[data-mode="lite"]) .hint { display: none; }
 
@@ -93,34 +97,42 @@
 .walk { position: relative; z-index: 10; pointer-events: none; transition: opacity 0.5s, visibility 0.5s; }
 .walk[data-plan] { visibility: hidden; }
 :global(body):has(.stage[data-roam]) .walk { opacity: 0; visibility: hidden; }
+/* the current caption's own visibility must not show through a hidden walk */
+.walk[data-plan] .stop > .pin, :global(body):has(.stage[data-roam]) .walk .stop > .pin { visibility: hidden; }
 
-/* How long the camera waits at a stop after its text is fully in view. */
+/* The scroll length of a stop: one screen to arrive (the camera travels), then 60svh where it waits.
+   In svh, which a phone's address bar does not change, so the stops never shift under a finger. */
+.stop::before { content: ""; display: block; height: 100svh; }
 .stop::after { content: ""; display: block; height: 60svh; }
 /* The takeoff: about one screen of scrolling, finished by itself once the visitor stops (HangarStage). */
 .stop:last-child::after { height: 110svh; }
-/* The caption keeps to the lower left; the subject has the rest of the screen (FRAME_WIDE in layout.js). */
-.pin { position: sticky; top: 0; min-height: 100svh; display: flex; align-items: flex-end; padding: 5rem 0 2.75rem 4vw; }
+/* The caption keeps to the lower left; the subject has the rest of the screen (FRAME_WIDE in layout.js).
+   Every caption stands still over the scene (fixed), and only the current stop's shows ([data-on], set by
+   HangarStage): it fades in where it stands while the last one fades out. Before, each caption scrolled
+   up across the whole view on the way to the next stop, and the next one only arrived at the end. */
+.pin {
+  position: fixed; inset: 0; height: 100dvh; display: flex; align-items: flex-end; padding: 5rem 0 2rem 3vw;
+  pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.28s ease, visibility 0s linear 0.28s;
+}
+.stop[data-on] > .pin { opacity: 1; visibility: visible; transition: opacity 0.32s ease 0.1s, visibility 0s; }
 
 /* A stop's caption over the full-screen hangar. Its details are in the hangar itself (screens, logbook,
    pegboard, wall, plate, departures board); here only a heading, a line or two and what to do next.
-   Light words on one directional scrim: dark from the screen's left edge and foot, fading right and up,
-   only as tall as the caption. Strong (0.8) under every word, so even muted text keeps 7:1 on the
-   brightest wall; no blur, no box. */
-.panel { position: relative; isolation: isolate; pointer-events: auto; width: min(26rem, 32vw); color: #f3eee6; line-height: 1.55; }
-.panel::before {
-  content: ""; position: absolute; z-index: -1; pointer-events: none;
-  top: -6.5rem; bottom: -2.75rem; left: -4vw; right: -18rem;
-  /* long eased fades to the right and up, so it reads as shade from the corner, not as a band */
-  background: linear-gradient(90deg, rgb(18 16 15 / 0.8) 0, rgb(18 16 15 / 0.8) calc(100% - 18rem), rgb(18 16 15 / 0.56) calc(100% - 12rem),
-    rgb(18 16 15 / 0.22) calc(100% - 6rem), transparent);
-  -webkit-mask: linear-gradient(transparent, rgb(0 0 0 / 0.25) 2.25rem, rgb(0 0 0 / 0.7) 4.5rem, #000 6.5rem);
-  mask: linear-gradient(transparent, rgb(0 0 0 / 0.25) 2.25rem, rgb(0 0 0 / 0.7) 4.5rem, #000 6.5rem);
+   One flat ink plate, sized to its words: square edges, no fade, no blur, no shadow, so it reads as a
+   placard set in front of the view, not a stain on it. 0.92 keeps muted text at 9.5:1 even over the
+   brightest wall. The 3px red rule on top is the menu's "you are here" marker, repeated. */
+.panel {
+  position: relative; pointer-events: auto; width: min(28.5rem, 36vw); padding: 1.1rem 1.35rem 0.6rem;
+  background: rgb(24 22 21 / 0.92); border-top: 3px solid #8d2a31; border-radius: 0 0 4px 4px;
+  color: #f3eee6; line-height: 1.55;
+  max-height: calc(100dvh - 7rem); overflow-y: auto; overscroll-behavior: contain;
 }
 .fold {
-  position: absolute; top: -0.6rem; right: -0.5rem; display: inline-flex; align-items: center; gap: 0.45rem;
+  position: absolute; top: 0.2rem; right: 0.35rem; display: inline-flex; align-items: center; gap: 0.45rem;
   min-height: 44px; padding: 0 0.5rem; font-size: 0.8rem; font-weight: 500; color: #d9d1c5;
 }
 .fold:hover { color: #fff; }
+.grow { display: none; } /* More / Less: portrait screens only */
 .fold span { width: 0.7rem; height: 2px; background: currentColor; }
 /* the dash becomes a plus when folded */
 .walk[data-folded] .fold span { height: 0.7rem; background: linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat, linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat; }
@@ -131,7 +143,7 @@
 .panel h3 { font-weight: 600; margin-top: 0.9rem; color: #fbf8f3; }
 .panel p, .panel ul, .panel dl { margin-top: 0.6rem; }
 .panel li { margin-left: 1.1rem; list-style: disc; }
-.panel li a { display: inline-block; padding: 0.7rem 0; margin: -0.55rem 0; text-decoration: underline; text-underline-offset: 3px; } /* list links: a finger-sized hit area */
+.panel li a { display: inline-block; padding: 0.8rem 0; margin: -0.65rem 0; text-decoration: underline; text-underline-offset: 3px; } /* list links: a finger-sized hit area */
 .panel dt { font-weight: 600; margin-top: 0.6rem; }
 .panel dd { color: #d9d1c5; }
 .lede { color: #ece6dc; }
@@ -171,6 +183,17 @@
 .step a:last-child:hover { color: #f0a3a8; }
 
 .controls { margin-top: 1rem; display: grid; gap: 0.75rem; justify-items: start; }
+/* Flight / Explode: two words on a hairline, the chosen one underlined in the accent. No boxes. */
+.tabs { display: flex; gap: 0.25rem; width: 100%; border-bottom: 1px solid rgb(243 238 230 / 0.16); }
+.controls .tabs button {
+  min-height: 44px; padding: 0 0.75rem; border: 0; border-radius: 0; margin-bottom: -1px;
+  border-bottom: 2px solid transparent; font-size: 0.86rem; color: #d9d1c5; background: none;
+}
+.controls .tabs button[aria-selected="true"] { color: #f3eee6; border-bottom-color: #f0a3a8; }
+.controls .tabs button:hover:not(:disabled) { background: none; color: #fff; border-color: transparent; border-bottom-color: rgb(243 238 230 / 0.4); }
+.controls .tabs button[aria-selected="true"]:hover { border-bottom-color: #f0a3a8; }
+.tabpanel { display: grid; gap: 0.75rem; width: 100%; justify-items: start; }
+.tabpanel[hidden] { display: none; }
 .controls label { display: flex; align-items: center; gap: 0.75rem; width: 100%; font-size: 0.85rem; font-weight: 600; }
 .controls input { flex: 1; accent-color: #f0a3a8; height: 2.75rem; }
 .controls button:disabled, .controls input:disabled { opacity: 0.4; }
@@ -186,13 +209,41 @@
 
 /* Toolbox: the list stays for screen readers, the light version and phones; the board shows it in the hangar. */
 .stack { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 1rem; font-size: 0.88rem; }
+/* A case in tabs (DetailTabs): one short answer at a time. Two or more words on a hairline, the chosen
+   one underlined in the accent, like the pilot pad's Flight / Explode. No boxes. */
+.tabs { display: flex; gap: 0.25rem; width: 100%; border-bottom: 1px solid rgb(243 238 230 / 0.16); overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.case .tabs button {
+  flex: none; min-height: 44px; padding: 0 0.7rem; margin-bottom: -1px; border-bottom: 2px solid transparent;
+  font-size: 0.86rem; font-weight: 600; color: #d9d1c5; cursor: pointer;
+}
+.case .tabs button:hover { color: #fff; border-bottom-color: rgb(243 238 230 / 0.4); }
+.case .tabs button[aria-selected="true"] { color: #f3eee6; border-bottom-color: #f0a3a8; }
+.case { margin-top: 0.2rem; }
+.casebody { padding-top: 0.15rem; }
+.casebody > :first-child { margin-top: 0.55rem; }
+.full { display: inline-flex; align-items: center; min-height: 44px; margin-top: 0.3rem; font-weight: 600; color: #f0a3a8; text-decoration: underline; text-underline-offset: 3px; }
+.full:hover { color: #fff; }
+/* The Toolbox's groups (StackChips): a tap brings the camera to that quarter of the board. The swatch is
+   the colour of the group's own label on the pegboard. */
+.chips { margin-top: 0.7rem; }
+.chips > div { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chips button {
+  display: inline-flex; align-items: center; gap: 0.45rem; min-height: 44px; padding: 0 0.7rem; border-radius: 4px;
+  border: 1px solid rgb(243 238 230 / 0.35); font-size: 0.84rem; font-weight: 600; color: #f3eee6; cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+.chips button:hover { background: rgb(243 238 230 / 0.1); border-color: #f3eee6; }
+.chips button[aria-pressed="true"] { border-color: #f0a3a8; color: #f0a3a8; background: rgb(240 163 168 / 0.08); }
+.chips i { width: 0.55rem; height: 0.55rem; border-radius: 1px; }
+.chips p { margin: 0.45rem 0 0; font-size: 0.84rem; color: #d9d1c5; }
 .stack dt { margin: 0; }
 .stack dd { margin: 0; }
 
-/* A tag looked at closely: an ink label like the dock (it floats, so it alone keeps a shadow). */
+/* A tag looked at closely: a flat ink label like the caption plate and the dock. */
 .tip {
   width: max-content; max-width: 15rem; padding: 0.55rem 0.75rem; border-radius: 4px; pointer-events: none;
-  background: rgb(29 27 26 / 0.92); color: #f3eee6; box-shadow: 0 8px 22px -10px rgb(0 0 0 / 0.55);
+  background: rgb(24 22 21 / 0.92); color: #f3eee6;
   font-size: 0.8rem; line-height: 1.45; transform: translate(-50%, 0.6rem); /* below the tag: above it the menu may cover it */
   animation: tip 0.2s ease-out;
 }
@@ -202,19 +253,21 @@
 
 /* A stop's lines come in once, in reading order, the first time it shows (the attribute is set by script). */
 .walk[data-reveal] .panel > * { transition: opacity 0.5s ease, transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1); }
-.walk[data-reveal] .panel:not([data-in]) > * { opacity: 0; transform: translateY(8px); }
+.walk[data-reveal] .stop:not([data-on]) .panel > * { opacity: 0; transform: translateY(8px); }
 .walk[data-reveal] .panel > :nth-child(3) { transition-delay: 0.05s; }
 .walk[data-reveal] .panel > :nth-child(4) { transition-delay: 0.1s; }
 .walk[data-reveal] .panel > :nth-child(n + 5) { transition-delay: 0.15s; }
 @media (prefers-reduced-motion: reduce) {
   .walk[data-reveal] .panel > * { transition: opacity 0.2s; transition-delay: 0s !important; }
-  .walk[data-reveal] .panel:not([data-in]) > * { transform: none; }
+  .walk[data-reveal] .stop:not([data-on]) .panel > * { transform: none; }
+  .pin, .stop[data-on] > .pin { transition: opacity 0.2s, visibility 0s linear 0.2s; }
   .marker, .tip { transition: none; animation: none; }
   .panel summary::before { transition: none; }
 }
 
 .bar :is(a, button):focus-visible, .review button:focus-visible, .loading button:focus-visible { outline: 3px solid #8d2a31; outline-offset: 2px; }
 .panel :is(a, button, input, summary):focus-visible, .dock button:focus-visible { outline: 3px solid #f3eee6; outline-offset: 2px; }
+.case .tabs button:focus-visible { outline-offset: -3px; }
 .fold:focus-visible { outline-offset: -3px; }
 
 .credits { margin-top: 0.4rem; font-size: 0.8rem; color: #d9d1c5; }
@@ -228,15 +281,15 @@
 .walk[data-folded] .pin { padding-bottom: 1rem; }
 .walk[data-folded] .panel {
   display: flex; align-items: center; gap: 0.7rem; width: auto; max-width: min(34rem, calc(100vw - 2rem));
-  padding: 0.2rem 0.2rem 0.2rem 0.85rem; background: rgb(29 27 26 / 0.86); border-radius: 4px;
+  padding: 0.2rem 0.2rem 0.2rem 0.85rem;
 }
-.walk[data-folded] .panel::before { display: none; }
-.walk[data-folded] .panel > :not(.fold, .place, h1, h2) { display: none; }
+.walk[data-folded] .panel > :not(.toggles, .place, h1, h2) { display: none; }
 .walk[data-folded] .place { margin: 0; }
 .walk[data-folded] .place span { display: none; }
 .walk[data-folded] .place .bay { font-size: 1.35rem; line-height: 1; }
 .walk[data-folded] .panel :is(h1, h2) { order: 1; min-width: 0; margin: 0; font-size: 1rem; line-height: 1.3; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.walk[data-folded] .fold { order: 2; position: static; flex: none; margin-left: 0.4rem; padding: 0 0.75rem; border-left: 1px solid rgb(243 238 230 / 0.22); color: #f3eee6; font-weight: 600; }
+.walk[data-folded] .toggles { order: 2; flex: none; }
+.walk[data-folded] .fold { position: static; flex: none; margin-left: 0.4rem; padding: 0 0.75rem; border-left: 1px solid rgb(243 238 230 / 0.22); color: #f3eee6; font-weight: 600; }
 
 /* Middle widths (small laptops, landscape tablets): no name in the strip, shorter menu. */
 @media (max-width: 1100px) and (min-aspect-ratio: 105/100) {
@@ -247,7 +300,7 @@
 /* Portrait screens: the hangar full screen, the caption in a drawer from the foot that folds to one line.
    Must match isWide() in layout.js. */
 @media (max-aspect-ratio: 104/100) {
-  .bar { height: auto; padding: env(safe-area-inset-top) 0 0; gap: 0; }
+  .bar { height: auto; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); gap: 0; }
   .mark, .long { display: none; }
   .nav { flex: 1; }
   .nav a, .nav button {
@@ -259,29 +312,123 @@
   .nav button .long { display: inline; }
   .nav .bay { font-size: 1rem; }
 
-  /* open: an ink drawer, as short as the caption; dark so a phone at night does not glare */
-  .pin { padding: 40svh 0 0; }
+  /* The text is a card floating over the full-screen hangar, clear of the home bar, in three sizes:
+     peek (default): place and Back / Next on one row, the heading, two lines, More and Hide;
+     open (More): everything, growing upward, scrolling inside only if taller than the screen;
+     folded (Hide): a chip with the bay and heading, so the whole hangar shows. Ink so it never glares. */
+  .pin { padding: calc(3.5rem + env(safe-area-inset-top)) calc(0.5rem + env(safe-area-inset-right)) calc(0.5rem + env(safe-area-inset-bottom)) calc(0.5rem + env(safe-area-inset-left)); }
   .panel {
-    width: 100%; padding: 0 1.25rem calc(0.75rem + env(safe-area-inset-bottom)); line-height: 1.5;
-    background: rgb(24 22 21 / 0.94); border-radius: 12px 12px 0 0; box-shadow: 0 -12px 30px -20px rgb(0 0 0 / 0.6);
+    width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 0.25rem; align-items: center;
+    padding: 0.2rem 0.35rem 0 1rem; line-height: 1.45; background: rgb(24 22 21 / 0.94); border-top: 0; border-radius: 10px;
+    max-height: calc(100dvh - 4rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto;
   }
-  .panel::before { display: none; }
-  .fold {
-    position: static; display: flex; justify-content: center; gap: 0.6rem; width: calc(100% + 2.5rem);
-    margin: 0 -1.25rem 0.1rem; font-size: 0.78rem;
-  }
-  .fold span { width: 2.25rem; height: 4px; border-radius: 2px; background: rgb(243 238 230 / 0.35); }
-  .place .bay { font-size: 1.8rem; }
-  .panel h1 { font-size: clamp(1.7rem, 7.5vw, 2.3rem); }
-  .panel h2 { font-size: clamp(1.3rem, 5.8vw, 1.7rem); }
-  .panel p, .panel ul, .panel dl { margin-top: 0.5rem; }
+  .panel > * { grid-column: 1 / -1; min-width: 0; }
+  .panel > .place { grid-column: 1; grid-row: 1; margin: 0; min-width: 0; font-size: 0.78rem; }
+  .place span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .place .bay { font-size: 1.45rem; }
+  .panel > .step { grid-column: 2; grid-row: 1; margin: 0; padding: 0; border: 0; gap: 0.1rem; font-size: 0.82rem; }
+  .step a { padding: 0 0.6rem; }
+  .panel h1 { font-size: clamp(1.55rem, 7vw, 2.1rem); }
+  .panel h2 { font-size: clamp(1.25rem, 5.6vw, 1.6rem); }
+  .panel > :is(h1, h2) { margin-top: 0.1rem; padding-right: 0.65rem; }
+  .panel p, .panel ul, .panel dl { margin-top: 0.45rem; }
+  .role { font-size: 0.82rem; }
   .more[open] { max-height: 34svh; }
-  .step { margin-top: 0.6rem; }
-  /* folded: one line at the foot, the whole hangar to look at and turn */
-  .walk[data-folded] .pin { padding: 0 0.5rem calc(0.5rem + env(safe-area-inset-bottom)); }
-  .walk[data-folded] .panel { width: 100%; max-width: none; border-radius: 4px; box-shadow: none; }
-  .walk[data-folded] .fold { width: auto; margin: 0 0 0 0.4rem; }
-  .walk[data-folded] .fold span { width: 0.7rem; height: 0.7rem; border-radius: 0; background: linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat, linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat; }
-  .dock { top: calc(3.6rem + env(safe-area-inset-top)); bottom: auto; font-size: 0.78rem; max-width: calc(100vw - 1rem); white-space: normal; }
+  .toggles {
+    order: 99; display: flex; align-items: center; margin: 0.55rem 0 0 -0.65rem;
+    border-top: 1px solid rgb(243 238 230 / 0.14);
+  }
+  .toggles .fold { margin-left: auto; }
+  .grow[aria-expanded="true"] { color: #f0a3a8; }
+  .grow, .fold { position: static; display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 0.65rem; font-size: 0.82rem; font-weight: 600; color: #f3eee6; }
+  /* a chevron: up to open, down to close */
+  .grow span { width: 0.45rem; height: 0.45rem; border: solid currentColor; border-width: 2px 2px 0 0; transform: translateY(2px) rotate(-45deg); }
+  .grow[aria-expanded="true"] span { transform: translateY(-2px) rotate(135deg); }
+  .fold { color: #d9d1c5; }
+  .fold span { width: 0.7rem; height: 2px; background: currentColor; }
+
+  /* peek: where you are, the heading and what you can open; the hangar keeps four fifths of the screen */
+  .walk[data-view="peek"] .panel > :not(.place, .step, h1, h2, .role, .chips, .toggles) { display: none; }
+  .walk[data-view="peek"] .chips { margin-top: 0.4rem; }
+  /* the last stop is where the visitor gets in touch: its Email me and CV stay on the short bar */
+  .walk[data-view="peek"] .panel:has(> .end) > .actions { display: flex; margin-top: 0.5rem; }
+  .walk[data-view="peek"] .chips p { display: none; }
+  .walk[data-view="peek"] .chips > div { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: 0.65rem; }
+  .walk[data-view="peek"] .chips button { flex: none; }
+  .walk[data-view="peek"] .role { margin-top: 0.1rem; font-size: 0.78rem; }
+  .walk[data-view="peek"] .panel > :is(h1, h2) { font-size: 1.3rem; line-height: 1.2; }
+  .walk[data-view="peek"] .toggles { margin-top: 0.35rem; }
+  /* controls: the heading and the flying controls, nothing else */
+  .walk[data-view="controls"] .panel > :not(.place, .step, h1, h2, .controls, .toggles) { display: none; }
+  .walk[data-view="controls"] .panel > :is(h1, h2) { font-size: 1.3rem; line-height: 1.2; }
+  /* details: the words, opened in place (SheetToggle opens the folded notes), without the controls */
+  .walk[data-view="details"] .panel > .controls { display: none; }
+  .walk[data-view="details"] .more > summary { display: none; }
+  .walk[data-view="details"] .more[open] { max-height: none; overflow: visible; }
+  .walk[data-view="details"] .panel > :is(h1, h2) { font-size: 1.3rem; line-height: 1.2; }
+  /* one tab at a time, never taller than about a third of the screen: the rest scrolls inside it */
+  .casebody { max-height: 20svh; overflow-y: auto; overscroll-behavior: contain; padding-right: 0.65rem; }
+  /* the Toolbox's list already names every group: its chips stay on the short bar */
+  .walk[data-view="details"] .panel > .chips { display: none; }
+  .chips .rest { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .chips button { padding: 0 0.6rem; }
+  .tabs { margin-right: 0.65rem; }
+
+  /* the controls, compact: the tabs, then one tab's buttons; Explode keeps the slider and its button on one row */
+  .controls { margin: 0.35rem 0.65rem 0 0; gap: 0.55rem; }
+  .tabpanel { gap: 0.45rem; }
+  .explode { grid-template-columns: 1fr auto; align-items: center; }
+  .controls label { gap: 0.5rem; min-width: 0; }
+  .controls input { min-width: 0; width: 100%; }
+  .tabpanel > button { white-space: nowrap; }
+  .hint { font-size: 0.78rem; }
+
+  /* folded: a chip at the foot, as wide as its words */
+  .walk[data-folded] .pin { padding-top: 0; }
+  .walk[data-folded] .panel { width: auto; max-width: 100%; padding: 0.15rem 0.15rem 0.15rem 0.8rem; border-radius: 8px; overflow: visible; }
+  .walk[data-folded] .toggles { margin: 0 0 0 0.3rem; border: 0; }
+  .walk[data-folded] .fold { color: #f3eee6; }
+  .walk[data-folded] .fold span { width: 0.7rem; height: 0.7rem; background: linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat, linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat; }
+
+  /* What the hands can do: at the top right, under the strip. The drag itself needs no hint here:
+     a sideways swipe on the hangar turns it. */
+  .dock { top: calc(3.6rem + env(safe-area-inset-top)); bottom: auto; left: auto; right: calc(0.5rem + env(safe-area-inset-right)); transform: none; font-size: 0.78rem; max-width: calc(100vw - 1rem); white-space: normal; }
+  .hint360 { display: none !important; }
+  .dock:not(:has(button)) { display: none; }
+  /* Reset view: a small round-arrow button, not a slab over the aircraft */
+  .dock:has(> .reset:only-child) { padding: 0; background: rgb(24 22 21 / 0.72); }
+  .reset > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .dock .reset { min-width: 44px; padding: 0; justify-content: center; }
   .review { display: none; }
 }
+
+/* /details: the cases on paper, for reading at length or sharing a link. The same tabs and type as the
+   hangar's captions, the hangar's paper and ink, and a way back to the same stop in the hangar. */
+.doc { min-height: 100dvh; background: #f3eee6; color: #1d1b1a; }
+.doc :is(a, button) { cursor: pointer; }
+.doc :is(a, button):focus-visible { outline: 3px solid #8d2a31; outline-offset: 2px; }
+.doctop {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: env(safe-area-inset-top) max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
+  background: #f3eee6; border-bottom: 1px solid rgb(29 27 26 / 0.14);
+}
+.doctop a { display: inline-flex; align-items: center; min-height: 48px; font-weight: 600; font-size: 0.92rem; }
+.doctop a:last-child { color: #8d2a31; text-decoration: underline; text-underline-offset: 3px; }
+.docbody { max-width: 44rem; margin: 0 auto; padding: 2rem max(1rem, env(safe-area-inset-left)) 4rem; }
+.docbody > h1 { font-size: clamp(1.9rem, 5vw, 2.6rem); line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; }
+.docbody > p { margin-top: 0.6rem; color: #5c5552; }
+.doccase { margin-top: 2.6rem; padding-top: 1.1rem; border-top: 3px solid #8d2a31; scroll-margin-top: 4rem; }
+.doccase .place { color: #5c5552; }
+.doccase .place .bay { color: #8d2a31; }
+.doccase h2 { font-size: clamp(1.4rem, 4vw, 1.8rem); line-height: 1.2; font-weight: 700; letter-spacing: -0.015em; }
+.doccase .lede { margin-top: 0.4rem; color: #1d1b1a; }
+.doccase .back { display: inline-flex; align-items: center; min-height: 44px; margin-top: 0.6rem; font-weight: 600; color: #8d2a31; text-decoration: underline; text-underline-offset: 3px; }
+.paper { margin-top: 0.8rem; line-height: 1.6; }
+.paper .tabs { border-bottom-color: rgb(29 27 26 / 0.16); }
+.paper.case .tabs button { color: #5c5552; }
+.paper.case .tabs button:hover { color: #1d1b1a; border-bottom-color: rgb(29 27 26 / 0.35); }
+.paper.case .tabs button[aria-selected="true"] { color: #1d1b1a; border-bottom-color: #8d2a31; }
+.paper .casebody { max-height: none; overflow: visible; padding-right: 0; }
+.paper .casebody p, .paper .casebody ul { margin-top: 0.7rem; }
+.paper .casebody li { margin-left: 1.1rem; list-style: disc; margin-top: 0.35rem; }
+.paper .tech { color: #5c5552; }

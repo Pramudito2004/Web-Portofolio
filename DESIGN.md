@@ -1,6 +1,6 @@
 # Design direction: the hangar page (`/hangar`)
 
-Source: the owner's briefs of 2026-12-19 ("diegetic UI, editorial hangar chrome, flat strip, stencil-inspired, hairline, no red glow, no thick pills, mobile first"; then "full-bleed, no split screen"; then "no large white feathered blur, detail goes into the hangar, one thin directional scrim with Hide text everywhere") and the decisions in `docs/redesign-handoff.md`. antislop runs as the filter on top of this file.
+Source: the owner's briefs of 2026-12-19 ("diegetic UI, editorial hangar chrome, flat strip, stencil-inspired, hairline, no red glow, no thick pills, mobile first"; then "full-bleed, no split screen"; then "no large white feathered blur, detail goes into the hangar, one thin directional scrim with Hide text everywhere"; then "no cut edges, fades or dirty shadows in the cards: a clean flat surface") and the decisions in `docs/redesign-handoff.md`. antislop runs as the filter on top of this file.
 
 Design Read: a 3D portfolio walk-through for recruiters in backend and UAV work, in the language of hangar signage (painted bay numbers, floor stripes, printed work sheets), dial **ENERGY 2 / RHYTHM 2 / MOTION 2**.
 
@@ -22,9 +22,9 @@ Design Read: a 3D portfolio walk-through for recruiters in backend and UAV work,
 | Role | Value | Where and why |
 |---|---|---|
 | Paper | `#f3eee6` | The top strip (printed chrome, the colour of the hangar's own walls) and the text on dark |
-| Ink | `#1d1b1a`, muted `#5c5552`; as a surface `rgb(18–29 / 0.8–0.94)` | Text on the strip; everything that sits over the scene (caption scrim, phone drawer, folded label, dock, tag label) is ink, so it is calm on the eyes and never glares |
-| Text on ink | `#f3eee6`, muted `#d9d1c5` | 9.3:1 and 7.1:1 on the scrim at its weakest (over the brightest wall) |
-| Accent: hangar red | `#8d2a31`; on ink `#f0a3a8` | The maroon of the steel frames, floor circle and team cases. Menu marker, bay numbers, the one primary action per stop, "Details". `#f0a3a8` is the same red lightened for dark grounds: 5.4:1 on the scrim |
+| Ink | `#1d1b1a`, muted `#5c5552`; as a surface `rgb(18–29 / 0.8–0.94)` | Text on the strip; everything that sits over the scene (caption plate, phone drawer, folded label, dock, tag label) is ink, so it is calm on the eyes and never glares |
+| Text on ink | `#f3eee6`, muted `#d9d1c5` | 9.5:1 for muted text on the plate at its weakest (0.92 ink over the brightest wall) |
+| Accent: hangar red | `#8d2a31`; on ink `#f0a3a8` | The maroon of the steel frames, floor circle and team cases. Menu marker, bay numbers, the one primary action per stop, "Details". `#f0a3a8` is the same red lightened for dark grounds: 7.2:1 on the plate. On wide screens a 3 px red rule tops the caption plate: the menu's "you are here" marker, repeated |
 
 ## Type
 
@@ -35,15 +35,16 @@ Design Read: a 3D portfolio walk-through for recruiters in backend and UAV work,
 ## Shape and depth
 
 - Radius 4 px on controls (stamped metal placards); 12 px only on the top of the phone drawer, which is a physical affordance (a sheet that slides up).
-- Shadow only on two things that really lift off the scene: the phone drawer and the tag label.
+- No shadow, fade, mask, glow or blur on anything over the scene. Every surface is flat ink with clean edges, so nothing looks cut or smudged while the page scrolls.
 - Glass: none. Glow: none. Blur: none.
 
 ## Layout states
 
-- **Wide (aspect ≥ 1.05):** full-bleed view. The caption keeps to the lower left (`min(26rem, 32vw)`) on one directional scrim: ink from the screen's left edge and foot, 0.8 under every word, fading out right and up over a long ease, only as tall as the caption. The camera frames the subject to the right of it with a margin, and in the middle when the text is folded away. An open "Details" scrolls inside the caption, never under the top strip.
-- **Portrait:** full-bleed view with an ink drawer from the foot of the screen, as short as the caption; "Hide text" folds it to a one-line label (bay, title, Show text) so the whole hangar can be seen and turned; the camera reframes when it folds. The menu becomes an equal-width strip of five places plus the 360° view, each at least 48 px tall.
+- **Wide (aspect ≥ 1.05):** full-bleed view. The caption keeps to the lower left on one flat ink plate (`min(28.5rem, 36vw)`, 0.92, square top with the red rule, 4 px at the foot), sized to its words; no fade, so it moves as one clean piece between stops. The camera frames the subject to the right of it with a margin, and in the middle when the text is folded away. An open "Details" scrolls inside the caption, never under the top strip.
+- **Portrait (390×844 and up):** the 3D view fills the visible screen (`100dvh`, `viewport-fit=cover`; the strip and the card keep clear of the notch and the home bar with `env(safe-area-inset-*)`). The text is an ink card floating 8 px above the foot, in four views: **peek** (default at every stop, 15–22%: bay and place with Back / Next, the heading, then Controls, Details and Hide text; the Toolbox adds its four group chips, the Contact stop keeps Email me and the CV), **controls** (Quadplane only: the pilot pad in two tabs, Flight and Explode), **details** (the case in tabs, one answer at a time, each tab body at most 20svh and scrolling inside it; 45–54%) and **folded** (a chip, 6%). Moving to another stop always returns to peek, so an opened case never follows the visitor. The camera has a frame for each view; taken apart, the aircraft gets 0.9 m more room; the pegboard is framed whole (all four groups, a 76° lens on portrait). Reset view is a 44 px round-arrow button at the top right once the view has turned. The menu becomes an equal-width strip of five places plus the 360° view, each at least 48 px tall.
+- **Cases** (`cases.jsx`, `DetailTabs.jsx`): Problem, My part, How it works or Result, Stack: the questions a reader asks, named for what they hold (no invented "Architecture" where there is none to show). The same tabs on paper at `/details`, each case with "See it in the hangar" back to its own stop (`/hangar#id`).
 - **Folded (any screen):** the same ink label at the foot; the choice holds from stop to stop.
 
 ## Motion (dial 2)
 
-- The camera travels between stops on scroll; the menu marker slides to the current place (shows where you are). Lines of a stop come in once, in reading order, the first time it shows (guides the eye down the text). Nothing loops; everything respects reduced motion.
+- Captions do not travel: they stand still over the scene and only the current stop's shows, fading in where the last one fades out (0.3 s), switching past 60% of the way to the next stop and back below 40% so a resting finger cannot flip them. The camera travels between stops on scroll; the menu marker slides to the current place (shows where you are). Lines of a stop come in once, in reading order, the first time it shows (guides the eye down the text). Nothing loops; everything respects reduced motion.

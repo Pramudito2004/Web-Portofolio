@@ -5,6 +5,9 @@ import PlanGate from "@/components/hangar/PlanGate";
 import css from "@/components/hangar/hangar.module.css";
 import { STOPS, ZONES } from "@/components/hangar/layout";
 import SheetToggle from "@/components/hangar/SheetToggle";
+import DetailTabs from "@/components/hangar/DetailTabs";
+import StackChips from "@/components/hangar/StackChips";
+import { CASES, STACK } from "@/components/hangar/cases";
 import { Big_Shoulders_Stencil } from "next/font/google";
 
 // Bay numbers only, like the stencilled markings on hangar floors and doors (DESIGN.md).
@@ -17,9 +20,17 @@ const SKETCHFAB = [
   ["Office PC", "fluffyw0lf", "https://sketchfab.com/3d-models/office-pc-69188a48a0b04b18aa015719b0551eaa"],
   ["Drone_Lipo_battery_4s", "3dArenaRaj", "https://sketchfab.com/3d-models/drone-lipo-battery-4s-2279697ec4b44d75813fd365d96a4e07"],
   ["Lipo Battery Safe Bag", "kimgd247", "https://sketchfab.com/3d-models/lipo-battery-safe-bag-f5356b9d5d2c4b318b403065b5f1e1cc"],
+  ["Pelican Case Game Ready", "polbrainstorm", "https://sketchfab.com/3d-models/pelican-case-game-ready-39d2111d3ef040cb918d31023ad14bab"],
+  ["Euro stacking container 600 x 400 x 230 mm", "danielrosehill", "https://sketchfab.com/3d-models/euro-stacking-container-600-x-400-x-230-mm-55b7019a626041e58a7c4128b589004e"],
+  ["Organizer", "Tomations", "https://sketchfab.com/3d-models/organizer-4f52ebe6c8cf432986e47d8de83386ce"],
+  ["Wall Light", "jeffbas", "https://sketchfab.com/3d-models/wall-light-d8f0b74a6a8d4f4a9c02f33a212216b3"],
 ];
 
 // Greybox for judging layout and camera. Copy comes from docs/naskah-hanggar.md.
+// Fill the whole display, notch and home bar included; the chrome keeps clear of them with
+// env(safe-area-inset-*). The top strip is paper, so the browser's bar matches it.
+export const viewport = { viewportFit: "cover", themeColor: "#f3eee6" };
+
 export const metadata = {
   title: "Hangar greybox",
   robots: { index: false, follow: false },
@@ -34,7 +45,7 @@ const PLACES = {
   wall: "Right wall", photos: "Right wall", contact: "Hangar door",
 };
 
-function Stop({ id, children }) {
+function Stop({ id, controls = false, children }) {
   const i = STOPS.findIndex((s) => s.id === id);
   const prev = STOPS[i - 1], next = STOPS[i + 1];
   const bay = ZONES.findIndex((z) => z.id === STOPS[i].zone) + 1;
@@ -42,7 +53,7 @@ function Stop({ id, children }) {
     <section id={id} className={css.stop}>
       <div className={css.pin}>
         <div className={css.panel}>
-          <SheetToggle />
+          <SheetToggle controls={controls} />
           <p className={css.place}>
             <b className={css.bay}>{String(bay).padStart(2, "0")}</b> <span>{PLACES[id]}</span>
           </p>
@@ -58,13 +69,30 @@ function Stop({ id, children }) {
 }
 
 // The caption keeps to a heading and a line or two; the rest folds in here. Inside the hangar the
-// same details are on the screens, the logbook, the pegboard and the wall.
+// same details are on the screens, the logbook, the pegboard and the wall. data-lenis-prevent: a long
+// list scrolls inside under a finger or the wheel, instead of the page.
 const More = ({ label = "Details", children }) => (
-  <details className={css.more}>
+  <details className={css.more} data-more data-lenis-prevent>
     <summary>{label}</summary>
     {children}
   </details>
 );
+
+/** A stop with a case (cases.jsx): its heading, one line, then the case in tabs and a link to it on its own page. */
+const Case = ({ id, label = "Read the case", children }) => {
+  const c = CASES[id];
+  return (
+    <>
+      <h2>{c.title}</h2>
+      <p className={css.lede}>{c.lede}</p>
+      {children}
+      <More label={label}>
+        <DetailTabs name={`${c.title}: details`} tabs={c.tabs} />
+        <a className={css.full} href={`/details#${id}`}>Open as a page</a>
+      </More>
+    </>
+  );
+};
 
 export default function HangarPage() {
   return (
@@ -84,17 +112,8 @@ export default function HangarPage() {
           </div>
         </Stop>
 
-        <Stop id="quadplane">
-          <h2>Quadplane Tiltrotor</h2>
-          <p className={css.lede}>
-            The aircraft my team flew. I worked on its software: flight controller parameters, the
-            hover-to-cruise transition, and mission setup.
-          </p>
-          <AircraftControls />
-          <More>
-              <p>It takes off straight up like a drone, tilts its rotors forward, then cruises on its wings like a plane.</p>
-              <p className={css.tech}>ArduPilot, Pixhawk, Mission Planner, MAVLink</p>
-          </More>
+        <Stop id="quadplane" controls>
+          <Case id="quadplane" label="Details"><AircraftControls /></Case>
         </Stop>
 
         <Stop id="desk">
@@ -106,57 +125,13 @@ export default function HangarPage() {
                 <li><a href="#akasha">Akasha Planner</a></li>
                 <li><a href="#hris">Human Resource Information System</a></li>
               </ul>
+              <a className={css.full} href="/details">All three on one page</a>
           </More>
         </Stop>
 
-        <Stop id="ai-gcs">
-          <h2>AI Ground Control Station</h2>
-          <p className={css.lede}>Fly a quadplane from a browser, by voice or by text.</p>
-          <More label="Read the case">
-            <h3>My part</h3>
-            <p>I led the programming team and wrote the first version of the WebSocket bridge and the web interface.</p>
-            <h3>The problem</h3>
-            <p>
-              During a flight, a pilot has to watch the aircraft and work the ground station at the same
-              time. We wanted the pilot to ask for data or give a command without hunting through menus.
-            </p>
-            <h3>How it works</h3>
-            <ul>
-              <li>The browser shows the map, flight display, and waypoints. It requests the aircraft&apos;s state ten times a second.</li>
-              <li>A Python bridge runs inside MAVProxy and translates between the browser and the aircraft.</li>
-              <li>Spoken commands such as arm, disarm, take off, and land go straight to the aircraft. They never wait for the AI.</li>
-            </ul>
-            <p className={css.tech}>Python, WebSocket, JavaScript, MAVLink, MAVProxy, OpenAI API</p>
-          </More>
-        </Stop>
-
-        <Stop id="akasha">
-          <h2>Akasha Planner</h2>
-          <p className={css.lede}>A ground control station that fits on an Android device.</p>
-          <More label="Read the case">
-            <h3>My part</h3>
-            <p>I led development and wrote the MAVLink layer that sends commands to the aircraft and reads its telemetry back.</p>
-            <h3>The problem</h3>
-            <p>A laptop is awkward on a flying field. The team needed to monitor and command the aircraft from something they could hold.</p>
-            <h3>Result</h3>
-            <p>Registered as a copyrighted computer program in Indonesia (HAKI EC002024185112). It contributed to our 2nd place at KRTI 2024 Region 1.</p>
-            <p className={css.tech}>Kotlin, Java, MAVLink, Android</p>
-          </More>
-        </Stop>
-
-        <Stop id="hris">
-          <h2>Human Resource Information System</h2>
-          <p className={css.lede}>Daily HR work for more than 100 employees, in one system.</p>
-          <More label="Read the case">
-            <h3>My part</h3>
-            <p>Backend development in a 10-person intern team: database design, REST API, business rules, and role-based access.</p>
-            <h3>The problem</h3>
-            <p>PT Indarchi Architect Team needed one place for personnel records, attendance, project management, and reporting.</p>
-            <h3>Result</h3>
-            <p>The system went live and is used by more than 100 employees.</p>
-            <p className={css.tech}>Laravel, Inertia.js, MySQL, REST API</p>
-          </More>
-        </Stop>
+        <Stop id="ai-gcs"><Case id="ai-gcs" /></Stop>
+        <Stop id="akasha"><Case id="akasha" /></Stop>
+        <Stop id="hris"><Case id="hris" /></Stop>
 
         <Stop id="logbook">
           <h2>Logbook</h2>
@@ -178,16 +153,10 @@ export default function HangarPage() {
         <Stop id="toolbox">
           <h2>Toolbox</h2>
           <p className={css.lede}>Every tag on the board is something I work with. Point at one, or tap it, to see where I used it.</p>
+          <StackChips />
           <More label="The list">
             <dl className={css.stack}>
-              <dt>Backend</dt>
-              <dd>Laravel, Node.js with Next.js, Python, REST API, MySQL, PostgreSQL</dd>
-              <dt>UAV</dt>
-              <dd>ArduPilot, MAVLink, MAVProxy, Mission Planner</dd>
-              <dt>Frontend and mobile</dt>
-              <dd>JavaScript, TypeScript, Vue.js, Inertia.js, Kotlin, Java</dd>
-              <dt>Tools</dt>
-              <dd>Git, Docker</dd>
+              {STACK.map(([id, group, items]) => [<dt key={id}>{group}</dt>, <dd key={`${id}-d`}>{items}</dd>])}
             </dl>
           </More>
         </Stop>

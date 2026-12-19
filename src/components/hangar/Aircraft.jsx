@@ -173,6 +173,7 @@ export default function Aircraft() {
       wander = calm ? 0 : smooth(0.3, 1, s.lift);
     }
     craft.yaw = s.yaw;
+    craft.apart = s.apart; // the camera backs off while it is taken apart
     craft.yawRate = s.yawRate;
     craft.pos = s.pos;
     craft.vel = s.vel;

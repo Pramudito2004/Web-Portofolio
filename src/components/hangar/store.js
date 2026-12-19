@@ -18,14 +18,16 @@ export const useHangar = create(() => ({
   turned: false, // the visitor has dragged the view away from the stop's own angle
   dragged: false, // the visitor has found the drag once: the hint about it is no longer needed
   sheet: true, // the stop's text is out (false: folded down to a small label, the whole scene shows)
+  view: "peek", // portrait screens: "peek" (a short bar), "details" (the text in full) or "controls" (the flying controls)
   flying: false, // reduced motion: the aircraft lifts only once the visitor flies it
+  focus: null, // the Toolbox stop: one group of the pegboard to look at ("backend", "uav", "frontend", "tools"), or the whole board
 }));
 
 export const resetPilot = () => useHangar.setState({ pilot: { x: 0, y: 0, z: 0, yaw: 0 }, tilt: 0, apart: false, limit: false });
 
 // Where the aircraft really is, written by Aircraft every frame: the pilot pad starts and stops
 // its moves from here, and the camera follows it a little. Offsets from the hover point, degrees.
-export const craft = { yaw: 0, yawRate: 0, pos: [0, 0, 0], vel: [0, 0, 0], flown: false };
+export const craft = { yaw: 0, yawRate: 0, pos: [0, 0, 0], vel: [0, 0, 0], flown: false, apart: 0 };
 
 // Changes every frame, so it lives outside React.
 export const walk = { index: 0, local: 0, travel: 0, jump: null };

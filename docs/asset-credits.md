@@ -15,11 +15,18 @@ The site credits these in the Contact section of `src/app/hangar/page.js`, with 
 | Office PC | fluffyw0lf | https://sketchfab.com/3d-models/office-pc-69188a48a0b04b18aa015719b0551eaa |
 | Drone_Lipo_battery_4s | 3dArenaRaj | https://sketchfab.com/3d-models/drone-lipo-battery-4s-2279697ec4b44d75813fd365d96a4e07 |
 | Lipo Battery Safe Bag | kimgd247 | https://sketchfab.com/3d-models/lipo-battery-safe-bag-f5356b9d5d2c4b318b403065b5f1e1cc |
+| Pelican Case Game Ready | polbrainstorm | https://sketchfab.com/3d-models/pelican-case-game-ready-39d2111d3ef040cb918d31023ad14bab |
+| Euro stacking container 600 x 400 x 230 mm | danielrosehill | https://sketchfab.com/3d-models/euro-stacking-container-600-x-400-x-230-mm-55b7019a626041e58a7c4128b589004e |
+| Organizer | Tomations | https://sketchfab.com/3d-models/organizer-4f52ebe6c8cf432986e47d8de83386ce |
+| Wall Light | jeffbas | https://sketchfab.com/3d-models/wall-light-d8f0b74a6a8d4f4a9c02f33a212216b3 |
+
+Added 2026-12-19: the Pelican-style case and the Euro tote stand under the logbook, the organizer under the pegboard (all in `props.glb`); the Wall Light is the award wall's picture light (`public/models/picture-light.glb`, made by `assets-src/hangar/picture_light.mjs`). Licences checked on each model's page through the Sketchfab API: "CC Attribution", downloadable.
 
 ## Poly Haven, CC0: no credit required
 
 The site still credits Poly Haven as a courtesy. The full list of models, authors and uses is in `assets-src/hangar/preview/assets-compare/README.md`:
 - 25 props, among them the storage rack, boxes, crates, tool chest, vice, hand tools, stool, arm lamp, tool cart and wiring pieces.
+- Added 2026-12-19: Metal Toolbox (https://polyhaven.com/a/metal_toolbox), open on the bench's lower shelf; the Ammo Box there now keeps more of its shape.
 - The surface scans used in the bake: concrete, oak veneer, plywood and plaster.
 
 ## Logos on the toolbox tags

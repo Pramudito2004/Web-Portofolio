@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HOLD, STEP, inside } from "./flight";
 import { craft, resetPilot, useHangar } from "./store";
 import css from "./hangar.module.css";
@@ -69,6 +69,7 @@ export default function AircraftControls() {
   const limit = useHangar((s) => s.limit);
   const flying = useHangar((s) => s.flying);
   const calm = useSyncExternalStore(watchCalm, () => calmQuery().matches, () => false);
+  const [tab, setTab] = useState("flight");
 
   // A held button flies on every frame until it is let go; a short press is one step.
   const hold = useRef(null);
@@ -111,47 +112,73 @@ export default function AircraftControls() {
       : limit ? "That is the edge of the safe area."
         : "Tap for one step, hold to keep flying.";
 
+  // Two small tabs instead of one tall stack: Flight (moves, height, turns, home) and Explode
+  // (rotor tilt, take it apart). Arrow keys move between them, as in any tab list.
+  const tabs = [["flight", "Flight"], ["explode", "Explode"]];
+  const pick = (e) => {
+    const i = tabs.findIndex(([k]) => k === tab);
+    const next = e.key === "ArrowRight" ? (i + 1) % tabs.length : e.key === "ArrowLeft" ? (i + tabs.length - 1) % tabs.length : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    setTab(tabs[next][0]);
+    document.getElementById(`pilot-tab-${tabs[next][0]}`)?.focus();
+  };
+
   return (
     <div className={css.controls}>
-      <div className={css.pilot} role="group" aria-label="Fly the aircraft">
-        <div className={css.pad}>
-          {MOVES.map(([label, icon, dir]) => (
-            <button key={label} type="button" aria-label={label} title={`${label} (hold to keep going)`} disabled={apart} {...press(dir)}>
-              {icon}
-            </button>
-          ))}
-        </div>
-        <div className={css.pad}>
-          {UPDOWN.map(([label, text, dir]) => (
-            <button key={label} type="button" aria-label={label} title={`${label} (hold to keep going)`} disabled={apart} {...press(dir)}>
-              {text}
-            </button>
-          ))}
-        </div>
-        <div className={css.pad}>
-          <button type="button" disabled={apart} onClick={() => aim(here(), 0, 0, 0, 360)}>Turn 360°</button>
-          <button type="button" onClick={() => {
-            // Home: back over the cart, nose to the door, the short way round.
-            resetPilot();
-            useHangar.setState({ pilot: { x: 0, y: 0, z: 0, yaw: Math.round(craft.yaw / 360) * 360 } });
-          }}>
-            Reset
+      <div className={css.tabs} role="tablist" aria-label="Aircraft controls" onKeyDown={pick}>
+        {tabs.map(([k, label]) => (
+          <button
+            key={k} type="button" role="tab" id={`pilot-tab-${k}`} aria-controls={`pilot-${k}`}
+            aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} onClick={() => setTab(k)}
+          >
+            {label}
           </button>
-        </div>
+        ))}
       </div>
-      <p className={css.hint} aria-live="polite">{hint}</p>
-      <label>
-        <span>Hover</span>
-        <input
-          type="range" min="0" max="1" step="0.01" value={tilt} disabled={apart}
-          aria-label="Rotor tilt, from hover to cruise"
-          onChange={(e) => useHangar.setState({ tilt: Number(e.target.value) })}
-        />
-        <span>Cruise</span>
-      </label>
-      <button type="button" aria-pressed={apart} onClick={() => useHangar.setState({ apart: !apart })}>
-        {apart ? "Put it back" : "Take it apart"}
-      </button>
+      <div id="pilot-flight" role="tabpanel" aria-labelledby="pilot-tab-flight" className={css.tabpanel} hidden={tab !== "flight"}>
+        <div className={css.pilot} role="group" aria-label="Fly the aircraft">
+          <div className={css.pad}>
+            {MOVES.map(([label, icon, dir]) => (
+              <button key={label} type="button" aria-label={label} title={`${label} (hold to keep going)`} disabled={apart} {...press(dir)}>
+                {icon}
+              </button>
+            ))}
+          </div>
+          <div className={css.pad}>
+            {UPDOWN.map(([label, text, dir]) => (
+              <button key={label} type="button" aria-label={label} title={`${label} (hold to keep going)`} disabled={apart} {...press(dir)}>
+                {text}
+              </button>
+            ))}
+          </div>
+          <div className={css.pad}>
+            <button type="button" disabled={apart} onClick={() => aim(here(), 0, 0, 0, 360)}>Turn 360°</button>
+            <button type="button" onClick={() => {
+              // Home: back over the cart, nose to the door, the short way round.
+              resetPilot();
+              useHangar.setState({ pilot: { x: 0, y: 0, z: 0, yaw: Math.round(craft.yaw / 360) * 360 } });
+            }}>
+              Reset
+            </button>
+          </div>
+        </div>
+        <p className={css.hint} aria-live="polite">{hint}</p>
+      </div>
+      <div id="pilot-explode" role="tabpanel" aria-labelledby="pilot-tab-explode" className={`${css.tabpanel} ${css.explode}`} hidden={tab !== "explode"}>
+        <label>
+          <span>Hover</span>
+          <input
+            type="range" min="0" max="1" step="0.01" value={tilt} disabled={apart}
+            aria-label="Rotor tilt, from hover to cruise"
+            onChange={(e) => useHangar.setState({ tilt: Number(e.target.value) })}
+          />
+          <span>Cruise</span>
+        </label>
+        <button type="button" aria-pressed={apart} onClick={() => useHangar.setState({ apart: !apart })}>
+          {apart ? "Put it back" : "Take it apart"}
+        </button>
+      </div>
     </div>
   );
 }
