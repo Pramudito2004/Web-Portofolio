@@ -5,7 +5,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CylinderGeometry, ExtrudeGeometry, InstancedMesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, Shape } from "three";
 import { STOPS } from "./layout";
-import { light } from "./light";
+import { shade as printed } from "./light";
 import { LOGOS } from "./logos";
 import * as draw from "./signs";
 import { useHangar } from "./store";
@@ -142,7 +142,7 @@ export default function Board({ go }) {
     if (!live.current) return;
     const { kit, plates } = live.current;
     const dt = Math.min(delta, 0.05);
-    const shade = light.power.value;
+    const shade = printed();
     let busy = false;
     tags.forEach((t, i) => {
       const node = nodes.current[i];

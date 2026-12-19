@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { CatmullRomCurve3, ExtrudeGeometry, MeshStandardMaterial, Shape, TubeGeometry, Vector3 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { light } from "./light";
+import { shade as printed } from "./light";
 
 // The three monitors' stands and leads on the control desk. The scanned Dell stand came out of
 // props.glb (assets-src/hangar/strip_stands.mjs): decimated, its base had loose specks and a
@@ -90,7 +90,7 @@ export default function DeskStands() {
   // dims and brightens with the hangar lights, like everything baked
   const shade = useRef(-1);
   useFrame(() => {
-    const p = light.power.value;
+    const p = printed();
     if (p === shade.current) return;
     shade.current = p;
     kit.baseMat.color.set("#222327").multiplyScalar(p);

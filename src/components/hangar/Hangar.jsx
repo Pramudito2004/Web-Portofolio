@@ -3,14 +3,14 @@
 import { useGLTF, useTexture } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { ImageBitmapLoader, SRGBColorSpace, Texture } from "three";
+import { AdditiveBlending, CanvasTexture, ImageBitmapLoader, SRGBColorSpace, Texture, TextureLoader, Vector3 } from "three";
 import Ambient from "./Ambient";
 import Awards from "./Awards";
 import Board from "./Board";
 import DeskStands from "./DeskStands";
 import Diegetic from "./Diegetic";
 import { PLATFORM, STOPS, ease } from "./layout";
-import { light } from "./light";
+import { light, shade } from "./light";
 import Props from "./Props";
 import { createRoom, prepareLightMaps } from "./room";
 import * as draw from "./signs";
@@ -18,6 +18,9 @@ import { useHangar, walk } from "./store";
 
 const MODEL = "/models/hangar.glb";
 const LIGHTS = ["/models/light-shut.avif", "/models/light-open.avif"];
+// After dark (build_hangar.py, night_rig): fetched the first time the visitor turns the lights down.
+const NIGHT_LIGHTS = ["/models/light-night.avif", "/models/light-night-open.avif"];
+const NIGHT_SECONDS = 1.2;
 const LAST = STOPS.length - 1;
 // The aircraft shadow falls on the floor and on top of the cart: [height, z, size]
 const SHADOWS = [[0.004, 3, [12, 20]], [PLATFORM + 0.002, -0.1, [0.93, 1.55]]];
@@ -56,20 +59,73 @@ const SCREENS = Object.values(SIGNS).filter((s) => s[2]).map((s) => s[0]);
 const pointer = (on) => () => { document.body.style.cursor = on ? "pointer" : ""; };
 
 /** A picture placed on one of the model's empty markers. */
-const Plate = ({ anchor, onClick, children }) => (
+const Plate = ({ anchor, onClick, onOver, children }) => (
   <mesh
     position={anchor.position} quaternion={anchor.quaternion}
     onClick={(e) => { e.stopPropagation(); if (e.delta <= 6) onClick(); }}
-    onPointerOver={pointer(true)} onPointerOut={pointer(false)}
+    onPointerOver={() => { pointer(true)(); onOver?.(true); }} onPointerOut={() => { pointer(false)(); onOver?.(false); }}
   >
     <planeGeometry args={[anchor.userData.width, anchor.userData.height]} />
     {children}
   </mesh>
 );
 
+// A screen's own light: brighter when pointed at (here or in the caption) or open; it falls on the desk and edges the monitor.
+const SCREEN = { rest: 1.2, hot: 1.85, dim: 0.15 };
+const DESK_TOP = 0.762;
+const SCREEN_LIGHT = [0.62, 0.78, 1];
+let soft = null; // one soft round spot, shared by every screen's spill and halo
+const softSpot = () => {
+  if (soft) return soft;
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d");
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, "#fff"); r.addColorStop(0.45, "rgba(255,255,255,0.45)"); r.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  soft = new CanvasTexture(c);
+  return soft;
+};
+
+/** The light a desk screen throws: a pool on the desk in front of it and a faint edge round the monitor. */
+function ScreenGlow({ anchor, spill, halo, rule }) {
+  const map = useMemo(() => softSpot(), []);
+  const { width, height } = anchor.userData;
+  const ahead = new Vector3(0, 0, 1).applyQuaternion(anchor.quaternion);
+  const yaw = Math.atan2(ahead.x, ahead.z);
+  const glow = { map, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false, color: SCREEN_LIGHT, opacity: 0 };
+  return (
+    <>
+      <group position={[anchor.position.x + ahead.x * 0.2, DESK_TOP, anchor.position.z + ahead.z * 0.2]} rotation-y={yaw}>
+        <mesh rotation-x={-Math.PI / 2} renderOrder={2}>
+          <planeGeometry args={[width * 1.25, 0.5]} />
+          <meshBasicMaterial ref={spill} {...glow} />
+        </mesh>
+      </group>
+      <mesh position={anchor.position} quaternion={anchor.quaternion} renderOrder={1}>
+        <planeGeometry args={[width * 1.3, height * 1.45]} />
+        <meshBasicMaterial ref={halo} {...glow} polygonOffset polygonOffsetFactor={4} />
+      </mesh>
+      {/* the page's "you are here" mark (the menu bar, the caption's top rule) on the screen pointed at */}
+      <group position={anchor.position} quaternion={anchor.quaternion}>
+        <mesh position={[0, height / 2 - 0.004, 0.002]}>
+          <planeGeometry args={[width, 0.008]} />
+          <meshBasicMaterial ref={rule} color="#d0505a" transparent opacity={0} toneMapped={false} />
+        </mesh>
+      </group>
+    </>
+  );
+}
+
 function Sign({ anchor, stop, make, lit, go }) {
   const at = useHangar((s) => STOPS[s.stop].id);
+  const pointed = useHangar((s) => lit && s.screen === stop);
   const material = useRef(null);
+  const spill = useRef(null);
+  const halo = useRef(null);
+  const rule = useRef(null);
+  const level = useRef(SCREEN.rest);
+  const invalidate = useThree((s) => s.invalidate);
   const [map, setMap] = useState(make);
   useEffect(() => {
     // Draw again once the web font is there.
@@ -78,12 +134,36 @@ function Sign({ anchor, stop, make, lit, go }) {
     return () => { alive = false; };
   }, [make]);
   useEffect(() => () => map.dispose(), [map]);
-  const dim = lit && SCREENS.includes(at) && at !== stop; // one project open: dim the other screens
-  useFrame(() => { material.current.color.setScalar(lit ? (dim ? 0.15 : 1.25) : light.power.value); });
+  const dim = lit && SCREENS.includes(at) && at !== stop && !pointed; // one project open: dim the other screens
+  const hot = pointed || at === stop;
+  useFrame((_, delta) => {
+    if (!lit) { material.current.color.setScalar(shade()); return; }
+    const want = dim ? SCREEN.dim : hot ? SCREEN.hot : SCREEN.rest;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const was = level.current;
+    const now = calm || Math.abs(want - was) < 0.004 ? want : was + (want - was) * Math.min(1, delta * 9);
+    level.current = now;
+    if (now !== was) invalidate();
+    const p = light.power.value;
+    material.current.color.setScalar(now * (0.25 + 0.75 * p));
+    // the share of the screen's light the room shows: little by day, plain at night
+    const share = (now - SCREEN.dim) / (SCREEN.hot - SCREEN.dim);
+    const n = light.night.value;
+    spill.current.opacity = share * share * (0.08 + 0.3 * n) * p;
+    halo.current.opacity = share * share * (0.03 + 0.1 * n) * p;
+    rule.current.opacity = Math.max(0, (now - SCREEN.rest) / (SCREEN.hot - SCREEN.rest));
+  });
+  const over = (on) => {
+    if (on) useHangar.setState({ screen: stop });
+    else if (useHangar.getState().screen === stop) useHangar.setState({ screen: null });
+  };
   return (
-    <Plate anchor={anchor} onClick={() => go(stop)}>
-      <meshBasicMaterial ref={material} map={map} transparent={!lit} depthWrite={!!lit} />
-    </Plate>
+    <>
+      <Plate anchor={anchor} onClick={() => go(stop)} onOver={lit ? over : undefined}>
+        <meshBasicMaterial ref={material} map={map} transparent={!lit} depthWrite={!!lit} />
+      </Plate>
+      {lit && <ScreenGlow anchor={anchor} spill={spill} halo={halo} rule={rule} />}
+    </>
   );
 }
 
@@ -124,6 +204,31 @@ export default function Hangar({ go }) {
   const camera = useThree((s) => s.camera);
   const invalidate = useThree((s) => s.invalidate);
   const room = useMemo(() => createRoom(nodes, maps), [nodes, maps]);
+  const night = useHangar((s) => s.night);
+  const nightMaps = useRef(null);
+  const env = useRef(null); // forgets the room photograph the aircraft is lit by
+  const shown = useRef(0); // the night share the room was last photographed at
+
+  useEffect(() => {
+    if (!night || nightMaps.current) return;
+    let alive = true;
+    const loader = new TextureLoader();
+    Promise.all(NIGHT_LIGHTS.map((url) => loader.loadAsync(url))).then((loaded) => {
+      if (!alive) return;
+      prepareLightMaps(loaded);
+      nightMaps.current = loaded;
+      room.setNight(loaded, light.night.value);
+      useHangar.setState((s) => ({ nightReady: { ...s.nightReady, maps: true } }));
+      invalidate();
+    }).catch((e) => console.warn("Hangar: night light not loaded,", e?.message));
+    return () => { alive = false; };
+  }, [night, room, invalidate]);
+
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development") return;
+    window.__hangarScreen = (id) => useHangar.setState({ screen: id ?? null }); // point at a desk screen in checks
+    return () => { delete window.__hangarScreen; };
+  }, []);
 
   useEffect(() => {
     room.setMirror(quality === "high");
@@ -131,18 +236,34 @@ export default function Hangar({ go }) {
   }, [quality, room, invalidate]);
 
   useEffect(() => {
-    const forget = room.photograph(gl, scene);
+    env.current = room.photograph(gl, scene);
+    shown.current = light.night.value;
     started.current = performance.now();
     // includes the hidden airfield, so the door opens without a stall
     gl.compileAsync(scene, camera).finally(() => useHangar.setState((s) => ({ ready: { ...s.ready, hangar: true } })));
     invalidate();
-    return forget;
+    return () => env.current?.();
   }, [gl, scene, camera, room, invalidate]);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     // The lights warm up once, on arrival.
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const k = calm ? 1 : Math.min(1, (performance.now() - started.current) / 1400);
+    // Day to night and back, once its light is here; with reduced motion in one step.
+    const s = useHangar.getState();
+    const want = s.night && s.nightReady.maps && s.nightReady.props ? 1 : 0;
+    const was = light.night.value;
+    const now = calm ? want : was + Math.sign(want - was) * Math.min(Math.abs(want - was), Math.min(delta, 0.05) / NIGHT_SECONDS);
+    if (now !== was) {
+      room.setNight(null, now);
+      invalidate();
+    } else if (now !== shown.current && k === 1) {
+      // settled: photograph the room again, so the aircraft's reflections and shade match it
+      env.current?.();
+      env.current = room.photograph(gl, scene);
+      shown.current = now;
+      invalidate();
+    }
     room.setPower(scene, 0.18 + 0.82 * ease(k));
     if (k < 1) invalidate();
     // The door opens on the way to the runway.

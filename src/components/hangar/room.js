@@ -1,8 +1,8 @@
-import { BufferAttribute, BufferGeometry, Color, LinearMipmapLinearFilter, MeshBasicMaterial, PMREMGenerator, ShaderMaterial, SRGBColorSpace, Vector3 } from "three";
+import { BufferAttribute, BufferGeometry, Color, LinearMipmapLinearFilter, PMREMGenerator, ShaderMaterial, SRGBColorSpace, Vector3 } from "three";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { AIRCRAFT_Y, DOOR } from "./layout";
 import { makeGrain } from "./grain";
-import { floorShader, light, wallShader } from "./light";
+import { floorShader, glowShader, light, wallShader } from "./light";
 
 const MIRROR = 512; // reflection size in pixels; it is blurred anyway
 const nothing = () => {};
@@ -52,9 +52,11 @@ function makeFloor(node) {
 export function createRoom(nodes, [shut, open]) {
   light.shut.value = shut;
   light.open.value = open;
+  light.nightShut.value ??= shut; // stand-ins until the night maps arrive (setNight)
+  light.nightOpen.value ??= open;
   light.grain.value ??= makeGrain();
   const wall = new ShaderMaterial({ ...wallShader, uniforms: light });
-  const panes = new MeshBasicMaterial({ color: new Color(1.5, 1.55, 1.6) });
+  const panes = new ShaderMaterial(glowShader);
   for (const door of [nodes.Door_L, nodes.Door_R]) door.traverse((o) => { if (o.isMesh) o.material = wall; });
   const floor = makeFloor(nodes.Floor);
   const reflect = floor.onBeforeRender;
@@ -70,6 +72,11 @@ export function createRoom(nodes, [shut, open]) {
     setPower(scene, value) {
       light.power.value = value;
       scene.environmentIntensity = value * 0.85;
+    },
+    /** The night maps, once loaded; `k` is how far into the night the room is (0 day .. 1 night). */
+    setNight(maps, k) {
+      if (maps) [light.nightShut.value, light.nightOpen.value] = maps;
+      light.night.value = k;
     },
     setDoor(k) {
       light.door.value = k;

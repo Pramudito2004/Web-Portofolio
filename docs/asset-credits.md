@@ -28,6 +28,7 @@ The site still credits Poly Haven as a courtesy. The full list of models, author
 - 25 props, among them the storage rack, boxes, crates, tool chest, vice, hand tools, stool, arm lamp, tool cart and wiring pieces.
 - Added 2026-12-19: Metal Toolbox (https://polyhaven.com/a/metal_toolbox), open on the bench's lower shelf; the Ammo Box there now keeps more of its shape.
 - The surface scans used in the bake: concrete, oak veneer, plywood and plaster.
+- Added 2026-12-19, the airfield outside the door (`Outside.jsx`, cut by `assets-src/outside/prepare.mjs` into `public/models/sky-*.avif` and `ground-*.avif`): the skies Bloem Field Sunrise (Jenelle van Heerden, Greg Zaal; https://polyhaven.com/a/bloem_field_sunrise) by day and Kloppenheim 02 (Greg Zaal; https://polyhaven.com/a/kloppenheim_02) at night, and the ground scans Aerial Asphalt 01, Concrete Floor 02 and Aerial Grass Rock (Rob Tuytel). The runway and taxiway markings are drawn in the shader.
 
 ## Logos on the toolbox tags
 

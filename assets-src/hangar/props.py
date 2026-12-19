@@ -546,7 +546,7 @@ def join(color):
     for name in [l.name for l in me.uv_layers if l.name != "Atlas"]:   # by name: removing shifts the others
         me.uv_layers.remove(me.uv_layers[name])
     me.uv_layers["Atlas"].active_render = True
-    for name in ("Shut", "Open"):
+    for name in ("Shut", "Open", "Night"):
         me.color_attributes.new(name, "FLOAT_COLOR", "POINT")
     for m in (BAKED, BULB):
         m.node_tree.nodes["Color"].image = color

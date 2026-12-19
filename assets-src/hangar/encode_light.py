@@ -26,7 +26,7 @@ def fill(rgb, w, h):
 
 folder, size = sys.argv[sys.argv.index("--") + 1:][:2]
 RANGE = 2.5
-for name in ("light-shut", "light-open"):
+for name in ("light-shut", "light-open", "light-night", "light-night-open"):
     img = bpy.data.images.load(os.path.abspath(os.path.join(folder, name + ".exr")))
     if img.size[0] != int(size):
         img.scale(int(size), int(size))

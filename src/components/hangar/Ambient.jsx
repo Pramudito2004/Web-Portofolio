@@ -42,10 +42,11 @@ const dustShader = {
     }`,
   fragmentShader: /* glsl */ `
     uniform float power;
+    uniform float night;
     varying float vLit;
     void main() {
       float r = length(gl_PointCoord - 0.5) * 2.0;
-      float a = smoothstep(1.0, 0.0, r) * mix(0.05, 0.75, vLit) * power;
+      float a = smoothstep(1.0, 0.0, r) * mix(0.05, 0.75, vLit) * power * (1.0 - night); // no sun after dark
       gl_FragColor = vec4(vec3(1.0, 0.78, 0.55) * a, 1.0);
     }`,
 };
@@ -71,7 +72,7 @@ export default function Ambient({ fan, blades, material }) {
   const spinner = useRef(null);
   const dust = useRef(null);
   const [data] = useState(motes);
-  const [uniforms] = useState(() => ({ time: { value: 0 }, scale: { value: 400 }, power: light.power }));
+  const [uniforms] = useState(() => ({ time: { value: 0 }, scale: { value: 400 }, power: light.power, night: light.night }));
 
   useEffect(() => {
     if (dust.current) dust.current.uniforms.scale.value = height * dpr;

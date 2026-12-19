@@ -8,7 +8,7 @@ Last updated: 2026-12-19.
 
 - The user writes Indonesian, casually ("aku/kamu"). Reply in Indonesian, short and honest, with simple tables and as little jargon as possible.
 - Work in steps. Report what was done and show images, then wait for approval before starting the next step.
-- Commit or push only when the user asks, and never add a Claude co-author line (the user wants no Claude in the branch's commits). Branch: `redesign/hangar-3d`. Steps 1 and 2 were committed and pushed to `origin/redesign/hangar-3d` on 2026-12-18; the HUD, antislop UI, full-bleed, pilot pad and diegetic revisions on 2026-12-19. The flat plate, desk stands, phone sheet, case tabs and scroll fix, and the real shelf props and picture lights were pushed on 2026-12-19 as `52dea21`. On 2026-12-19 the branch history was rewritten to drop the Claude co-author lines (old tip kept in the local branch `backup/before-clean`). If a push fails with HTTP 408, retry with `git -c http.version=HTTP/1.1 push`.
+- Commit or push only when the user asks, and never add a Claude co-author line (the user wants no Claude in the branch's commits). Branch: `redesign/hangar-3d`. Steps 1 and 2 were committed and pushed to `origin/redesign/hangar-3d` on 2026-12-18; the HUD, antislop UI, full-bleed, pilot pad and diegetic revisions on 2026-12-19. The flat plate, desk stands, phone sheet, case tabs and scroll fix, and the real shelf props and picture lights were pushed on 2026-12-19 as `52dea21`, and night mode, the monitor hover and the airfield in the next commit the same day. On 2026-12-19 the branch history was rewritten to drop the Claude co-author lines (old tip kept in the local branch `backup/before-clean`). If a push fails with HTTP 408, retry with `git -c http.version=HTTP/1.1 push`.
 - The user usually runs `npm run dev` on port 3000 themselves. Use it; do not kill it. For production tests use `npx next build` then `npx next start -p 3101`, and stop that server afterwards.
 - Keep the user's email and personal data out of any request to outside services.
 
@@ -31,7 +31,7 @@ Realism and animation overhaul, approved by the user ("setuju semua"), done in t
 | 1 | Rebuild the aircraft in Blender | Done; the user said "cocok" |
 | 2 | Hangar props and re-baked light | Done 2026-12-18, including 2b (scanned props) and 2c (golden hour), now on the web |
 | 3 | Flight motion | Done 2026-12-18; **waiting for the user's judgement** (sheets in `assets-src/hangar/preview/web/`) |
-| 4 | Room atmosphere and web UI animation | Mostly done 2026-12-19 (HUD revision, the paper-and-stencil UI revision, then the diegetic and flat-plate revisions below, then real shelf props and picture lights); **waiting for the user's judgement**. Left: monitor hover, the airfield outside |
+| 4 | Room atmosphere and web UI animation | Done 2026-12-19 (HUD revision, the paper-and-stencil UI revision, the diegetic and flat-plate revisions, real shelf props and picture lights, then night mode, monitor hover and the new airfield below); **waiting for the user's judgement** |
 | 5 | Speed test | Later |
 
 **Step 2b, photoscanned props (Blender trial only, 2026-12-18):** the user asked to replace the stiff props with real-made assets and push PBR realism, and to judge Blender previews before anything touches the website. 21 CC0 Poly Haven props and 4 surface scans were tried. The user approved this direction ("lanjut pakai aset ini") and asked to fix the old props and the wood; round 2 swapped the wood to oak veneer, gave old and team props procedural wear (Cycles AO, bevel edges, smudge mask, dust near the floor; this must be baked into textures for the web), and replaced the green-lid box by the door and the bench carton with red crates and ammo cans. Round 3 added Poly Haven arm lamp, tool cart and wiring pieces, plus five Sketchfab CC-BY models the user downloaded into the git-ignored `assets-src/downloads/` (Dell monitor fitted to the `Screen_*` anchors, mechanical keyboards, PC tower, LiPo and LiPo bag); the site must credit their authors (see the README). Comparison sheets and the license table are in `assets-src/hangar/preview/assets-compare/`. **Waiting for the user's judgement.** The trial scripts are in `assets-src/hangar/props-trial/` (`dl.sh` and `tex.sh` fetch the Poly Haven files, `preview.py` renders before/after from the baked `hangar.blend`, `compose.cjs` builds the sheets); the downloaded assets themselves are not in the repo. CGTrader could not be checked (bot protection and login), and Sketchfab needs the user's own login.
@@ -160,6 +160,59 @@ For the web:
 - **Sizes:** props.glb 789 KB to 930 KB (566 KB to 672 KB as served compressed), plus picture-light.glb 15 KB (9 KB). Props 50.6k to about 65.5k triangles. This is above the 2 MB budget's earlier total by about 115 KB compressed.
 - **Checks:** 37 tests, eslint clean for the hangar code, `next build` passes; `hud.cjs` 60 FPS for orbit, contact and roam; `ui.cjs` and `ui.cjs phone` all pass on dev, `ui.cjs` all pass on production, whose console has only the old `/_vercel/insights` 404. Tools: `.shots/close.cjs <wall|logbook|bench> [tag] [phone]` (close-ups through `__hangarClose`), `.shots/stops.cjs` (stops as a visitor sees them, `STOPS=` to pick), `.shots/probe_props.mjs` (baked light and atlas colour per area). Sheets 34 to 37 in `assets-src/hangar/preview/web/`.
 
+**Night mode, monitor hover and the airfield (2026-12-19).** The user asked for a "Hangar Malam" switch that changes the 3D scene and the UI together, plus the two items left in step 4, choosing the best options without stopping. Done:
+- **Night light is a second bake**, not a filter (`night_rig()` in `build_hangar.py`):
+  - moon as the sun: energy 0.3, (0.60, 0.70, 1.0), elevation 30°, azimuth 118°;
+  - window light 2.0 and cold; ceiling lamps off, fill 0.1;
+  - warm downward "Bay" spots (80 W, 72°) under each pendant, plus spots over the cart, the desk and the back wall;
+  - desk lamp 120 W; each monitor an area light;
+  - sky (0.010, 0.016, 0.036).
+- **Night maps and files:**
+  - It writes `light-night.avif` (2048) and `light-night-open.avif` (1024).
+  - The props get a "Night" vertex colour. `optimize.mjs` splits it into a lamp share and a moon share, and `night_split.mjs` moves both into `public/models/props-night.bin` (2 bytes per vertex, 146 KB, 77 KB gzipped). This keeps props.glb at its old size.
+  - Night median light 0.17 against 0.45 by day.
+  - All night files load only the first time Night is turned on (`Hangar.jsx`, `Props.jsx`); the loading screen waits for them when the visitor arrives at night.
+- **Night in the shaders (`light.js`):**
+  - `light.night` eases 0 to 1 over 1.2 s (one step with reduced motion);
+  - night light × `NIGHT_GAIN` 0.64 plus a small cold `NIGHT_LIFT`, so no shade goes dead black;
+  - printed things (pages, labels, stickers, tags, the monitor stands) dim by `shade()`, so the logbook's grey lines stay readable on the darker paper;
+  - the room's PMREM is photographed again once the change settles;
+  - aircraft key and rim lights turn cool; dust is off at night; the picture lights and their pools are a little stronger;
+  - background, fog and exposure (0.66) follow in `Scene.jsx` (`NightAir`).
+- **Switch:**
+  - "Night" (a crescent) after 360° view in the strip, `role="switch"`, so the menu marker stays on the current place; on a phone it is the seventh cell.
+  - Saved as `hangar-night` in localStorage. `NIGHT_SCRIPT` (`night.js`, inline in `page.js`) sets `html[data-night]` and the theme-color before the first paint, so there is no flash.
+  - The light version shows `public/images/hangar-poster-night.jpg` (`poster.cjs night`).
+- **UI at night (`hangar.module.css`, `DESIGN.md`):**
+  - strip `rgb(21 23 28 / 0.92)` with text `#ece6dc` and muted `#b4ada4`;
+  - plates, drawer and dock in a cooler ink `rgb(17 19 24 / 0.92)`;
+  - the same accent `#f0a3a8`.
+  - Contrast at the weakest point: 14.4, 6.3, 7.0 and 9.9:1.
+- **Monitor hover (`Hangar.jsx`, `ScreenLinks.jsx`):**
+  - Pointing at a desk screen, or at its name in the desk's Details (also by keyboard focus), sets store `screen`.
+  - The screen eases from 1.2 to 1.85 and a red rule shows on its top edge: the menu's "you are here" mark.
+  - Its light falls on the desk as an additive pool and edges the monitor, more at night.
+  - A screen pointed at in the hangar marks its name in the caption (`data-hot`).
+  - Dev-only `window.__hangarScreen(id)` for checks.
+- **Airfield (`Outside.jsx`, rewritten; `assets-src/outside/prepare.mjs`):**
+  - **Sky:** a 200° × 40° band cut from Poly Haven panoramas (Bloem Field Sunrise by day, Kloppenheim 02 at night, CC0), with the sun or moon glow placed away from the door axis, over a plain dome in the band's own colours.
+  - **Ground:** one shader over a 140 m disc, built from three CC0 scans at 512 px:
+    - a pale grey concrete apron with 5 m joints (the stained scan is kept for grain only);
+    - an asphalt taxiway and runway with drawn markings: lead line, edge lines, holding position, stand bar, runway sides, centre dashes, piano keys;
+    - grass with worn shoulders;
+    - fog to the horizon haze.
+  - **At night:** moonlight, two apron floods on the hangar front and the door's spill; white runway and blue taxiway edge lights as points.
+  - **Size:** about 400 KB, loaded only near the end of the tour or in free roam. Credits are on the site and in `docs/asset-credits.md`.
+- **Checks:**
+  - 37 tests pass, eslint is clean for the hangar code and `next build` passes.
+  - `ui.cjs` and `ui.cjs phone` all pass on dev and production.
+  - New `.shots/nightui.cjs [phone]` all pass: the switch is 44 px or more, saved, no flash after a reload, Space toggles it, the scene reaches night and day, the desk links mark and clear, focus works, the night poster shows in the light version.
+  - `pilot.cjs` all pass.
+  - `hud.cjs` and `NIGHT=1 hud.cjs`: 60 FPS for orbit, contact and roam.
+  - Production console: only the old `/_vercel/insights` 404.
+  - Sheets 38 to 42 in `assets-src/hangar/preview/web/` (day vs night on desktop and phone, monitor hover, the door, the posters). Tools: `.shots/night.cjs`, `hover.cjs`, `door.cjs`.
+- **Not done:** FPS at night on a real phone is not measured. The departures board keeps its own light at night, being a lit sign.
+
 After step 5: final page design, `/projects` page, removal of the old site, and cleanup of unused images and packages.
 
 Questions still open with the user:
@@ -238,6 +291,7 @@ Questions still open with the user:
 | `Scene.jsx`, `HangarStage.jsx`, `store.js`, `PlanGate.jsx`, `AircraftControls.jsx` | Scene setup; page sections with the loading screen, error boundary and light version; state; floor-plan view; pilot pad and hover/cruise slider |
 | `flight.js` | Hover, drift, takeoff keyframes, safe box and `steer`; tests in `flight.test.js` |
 | `Props.jsx`, `Ambient.jsx`, `pace.js`, `support.js` | Scanned props; fan and dust; ≤30 FPS ambient frames; browser checks for the light version |
+| `night.js`, `ScreenLinks.jsx` | Night switch storage and the no-flash script; the desk's links synced with the screens |
 | `Board.jsx`, `logos.js`, `Awards.jsx`, `EndActions.jsx`, `SheetToggle.jsx`, `Diegetic.jsx`, `cases.jsx`, `DetailTabs.jsx`, `StackChips.jsx` | Toolbox tags; the case texts and their tabs (also on `/details`); the pegboard group chips; their logo paths; the award wall; the last stop's ways out; the Hide text button; the cart plate, bay floor marking and departures board; `DeskStands.jsx`: the monitor bases and leads |
 
 - Coordinates (metres, three.js):

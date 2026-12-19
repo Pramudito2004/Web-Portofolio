@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { AdditiveBlending, CanvasTexture, CircleGeometry, Color, Mesh, MeshBasicMaterial, Object3D, Quaternion, SRGBColorSpace, Sprite, SpriteMaterial, Vector3 } from "three";
 import { HOVER, STRIP, climbPitch, drift, inside, smooth, steer, stripped, takeoff, turn } from "./flight";
 import { AIRCRAFT_Y, STOPS } from "./layout";
+import { light } from "./light";
 import { again } from "./pace";
 import { craft, useHangar, walk } from "./store";
 
@@ -26,6 +27,10 @@ const APART = {
 // name, turning direction, which pair (the rear pair stops in cruise)
 const ROTORS = [["Rotor_FL", 1, "front"], ["Rotor_FR", -1, "front"], ["Rotor_RL", -1, "rear"], ["Rotor_RR", 1, "rear"]];
 // red on the left (+X) wing tip, green on the right, a white strobe on top
+// The aircraft's own lamps, matched to the baked room: the low sun by day, the lamp over the stage and the
+// moon by night (build_hangar.py, night_rig).
+const DAY_KEY = new Color("#ffdcb4"), NIGHT_KEY = new Color("#ffc98f");
+const DAY_RIM = new Color("#ff9e5c"), NIGHT_RIM = new Color("#9db3ff");
 const LIGHTS = [["Light_L", new Color(3, 0.25, 0.2), 0.11], ["Light_R", new Color(0.25, 3, 0.6), 0.11], ["Strobe", new Color(3, 3, 3), 0.16]];
 
 function radial(size, stops) {
@@ -49,6 +54,8 @@ export default function Aircraft() {
   const { scene } = useGLTF(MODEL, false, true);
   const group = useRef(null);
   const lamp = useRef(null);
+  const key = useRef(null); // the pool of light from above
+  const rim = useRef(null); // the low sun's edge by day, the moon's by night
   const [target] = useState(() => new Object3D());
   const rig = useRef(null);
   const now = useRef({ rpmF: 0, rpmR: 0, lift: 0, tilt: 0, apart: 0, t: 0, check: -1, checked: false, yaw: 0, yawRate: 0, bank: 0, pitch: 0, roll: 0, pos: [0, 0, 0], vel: [0, 0, 0], angles: [0, 0, 0, 0] });
@@ -117,6 +124,14 @@ export default function Aircraft() {
   }, [invalidate, scene]);
 
   useFrame((_, delta) => {
+    // Day to night (light.night, eased by Hangar): the key turns to the lamp over the stage, the rim to the moon.
+    const n = light.night.value;
+    if (key.current) { key.current.intensity = 1.2 - 0.25 * n; key.current.color.lerpColors(DAY_KEY, NIGHT_KEY, n); }
+    if (rim.current) {
+      rim.current.intensity = 0.9 - 0.6 * n;
+      rim.current.color.lerpColors(DAY_RIM, NIGHT_RIM, n);
+      rim.current.position.set(6.5 - 9.4 * n, 3 + 0.4 * n, 3.5 + 1.3 * n); // the moon stands at the -x side, towards the door
+    }
     const r = rig.current;
     if (!r) return;
     const dt = Math.min(delta, 0.05);
@@ -264,12 +279,12 @@ export default function Aircraft() {
       <group ref={lamp}>
         <directionalLight
           key={low ? "low" : "high"}
-          position={[0.9, 7, 1.6]} intensity={1.2} color="#ffdcb4" castShadow target={target}
+          ref={key} position={[0.9, 7, 1.6]} intensity={1.2} color="#ffdcb4" castShadow target={target}
           shadow-mapSize={low ? [256, 256] : [512, 512]} shadow-radius={low ? 3 : 4} shadow-blurSamples={low ? 6 : 12} shadow-bias={-0.0005}
           shadow-camera-left={-2.1} shadow-camera-right={2.1} shadow-camera-top={2.1} shadow-camera-bottom={-2.1} shadow-camera-near={2} shadow-camera-far={12}
         />
         {/* warm edge from the low sun, as in the baked room (build_hangar.py: elevation 22°, azimuth 28°) */}
-        <directionalLight position={[6.5, 3, 3.5]} intensity={0.9} color="#ff9e5c" target={target} />
+        <directionalLight ref={rim} position={[6.5, 3, 3.5]} intensity={0.9} color="#ff9e5c" target={target} />
         <primitive object={target} />
       </group>
     </>

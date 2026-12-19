@@ -7,6 +7,7 @@ import dynamic from "next/dynamic";
 import { Component, useEffect, useRef, useState } from "react";
 import { STOPS, ZONES, locate } from "./layout";
 import { craft, look, meter, useHangar, walk } from "./store";
+import { applyNight, savedNight } from "./night";
 import { support } from "./support";
 import css from "./hangar.module.css";
 
@@ -33,7 +34,8 @@ class Guard extends Component {
 }
 
 function Loading() {
-  const ready = useHangar((s) => s.ready.hangar && s.ready.aircraft);
+  // a saved night opens straight into the night: the loading screen waits for its light too
+  const ready = useHangar((s) => s.ready.hangar && s.ready.aircraft && (!s.night || (s.nightReady.maps && s.nightReady.props)));
   const { progress } = useProgress();
   const [slow, setSlow] = useState(false);
   const [gone, setGone] = useState(false);
@@ -71,6 +73,13 @@ const Orbit = () => (
     <ellipse cx="12" cy="12" rx="9.5" ry="4.5" strokeDasharray="44 8" />
     <path d="M17.6 6.8l3.1 1.6-1.4 3.1" />
     <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
+  </svg>
+);
+
+/** A crescent: the sign for night mode. Filled when it is on. */
+const Moon = ({ on }) => (
+  <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
+    <path d="M15.6 12.6A6.6 6.6 0 0 1 7.4 4.4a6.6 6.6 0 1 0 8.2 8.2Z" />
   </svg>
 );
 
@@ -146,7 +155,14 @@ export default function HangarStage() {
   const tourOn = useHangar((s) => s.touring);
   const turned = useHangar((s) => s.turned);
   const dragged = useHangar((s) => s.dragged);
+  const night = useHangar((s) => s.night);
   const stats = useRef(null);
+
+  // Night mode: the saved choice on arrival, then the page's colours follow the store (night.js).
+  useEffect(() => {
+    if (savedNight()) useHangar.setState({ night: true });
+    return useHangar.subscribe((s, was) => { if (s.night !== was.night) applyNight(s.night); });
+  }, []);
 
   // Choosing a group of the pegboard (StackChips) glides the camera there, level, without the jump's lift.
   useEffect(() => useHangar.subscribe((s, was) => {
@@ -339,6 +355,11 @@ export default function HangarStage() {
               <span className={css.long}>view</span>
             </button>
           )}
+          {/* a switch, not a pressed button: the menu's marker stays on the place the visitor is in */}
+          <button type="button" role="switch" aria-checked={night} className={css.night} title={night ? "Turn the hangar lights back to late afternoon" : "See the hangar after dark"} onClick={() => useHangar.setState({ night: !night })}>
+            <Moon on={night} />
+            <span>Night</span>
+          </button>
         </nav>
       </header>
       {mode === "3d" && (

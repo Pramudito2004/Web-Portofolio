@@ -1,6 +1,6 @@
 // HUD check: glass panels, orbit by drag, staged reassembly, toolbox tags, award wall, the end of the page
 // and free roam. Needs `npm run dev` on port 3000.
-// Run from the project root: node assets-src/tools/hud.cjs [phone]  -> .shots/h-*.jpg, plus console errors and fps.
+// Run from the project root: [NIGHT=1] node assets-src/tools/hud.cjs [phone]  -> .shots/h-*.jpg, plus console errors and fps.
 const fs = require("fs"); const OUT = process.cwd() + "/.shots/"; fs.mkdirSync(OUT, { recursive: true });
 const { chromium } = require(process.cwd() + "/node_modules/@playwright/test"); const sharp = require(process.cwd() + "/node_modules/sharp");
 const phone = process.argv[2] === "phone";
@@ -9,6 +9,8 @@ const phone = process.argv[2] === "phone";
   const c = await b.newContext(phone
     ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
     : { viewport: { width: 1500, height: 844 }, deviceScaleFactor: 1 });
+  // NIGHT=1 runs the same checks after dark (the Night switch, saved before the page loads)
+  if (process.env.NIGHT) await c.addInitScript(() => { try { localStorage.setItem("hangar-night", "1"); } catch {} });
   const p = await c.newPage(); const errors = [];
   p.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 300)));
   p.on("pageerror", (e) => errors.push("PAGE " + e.message.slice(0, 300)));

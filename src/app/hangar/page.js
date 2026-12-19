@@ -5,9 +5,11 @@ import PlanGate from "@/components/hangar/PlanGate";
 import css from "@/components/hangar/hangar.module.css";
 import { STOPS, ZONES } from "@/components/hangar/layout";
 import SheetToggle from "@/components/hangar/SheetToggle";
+import ScreenLinks from "@/components/hangar/ScreenLinks";
 import DetailTabs from "@/components/hangar/DetailTabs";
 import StackChips from "@/components/hangar/StackChips";
 import { CASES, STACK } from "@/components/hangar/cases";
+import { NIGHT_SCRIPT } from "@/components/hangar/night";
 import { Big_Shoulders_Stencil } from "next/font/google";
 
 // Bay numbers only, like the stencilled markings on hangar floors and doors (DESIGN.md).
@@ -97,6 +99,8 @@ const Case = ({ id, label = "Read the case", children }) => {
 export default function HangarPage() {
   return (
     <div className={stencil.variable}>
+      {/* a saved night mode applies before the first paint, so the day colours never flash */}
+      <script dangerouslySetInnerHTML={{ __html: NIGHT_SCRIPT }} />
       <HangarStage />
       <PlanGate className={css.walk}>
         <Stop id="aircraft">
@@ -120,11 +124,7 @@ export default function HangarPage() {
           <h2>Control Desk</h2>
           <p className={css.lede}>Three systems I can walk you through in detail. Pick a screen.</p>
           <More>
-              <ul>
-                <li><a href="#ai-gcs">AI Ground Control Station</a></li>
-                <li><a href="#akasha">Akasha Planner</a></li>
-                <li><a href="#hris">Human Resource Information System</a></li>
-              </ul>
+              <ScreenLinks />
               <a className={css.full} href="/details">All three on one page</a>
           </More>
         </Stop>
@@ -203,7 +203,7 @@ export default function HangarPage() {
               ))}
             </ul>
             <p>
-              Workshop props and surfaces from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).
+              Workshop props, surfaces, the skies and the airfield ground from <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0).
               The hangar, the quadplane and the team&apos;s cases are my own models. Technology logos on the
               toolbox tags from <a href="https://simpleicons.org" target="_blank" rel="noopener">Simple Icons</a> (CC0);
               the marks belong to their owners.

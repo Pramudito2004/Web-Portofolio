@@ -53,19 +53,38 @@ if (named("Fuselage")) {
 
 // The props: light on the vertices (COLOR_0 door shut, _OPEN door open, both light / 2.5) as 8 bits
 // per channel, square-rooted so the shadows keep their steps fine. light.js squares it back.
+// The night light (_NIGHT) costs no extra bytes: it is split into a warm lamp share and a cold moon share,
+// light = warm * LAMP + cold * MOON, stored in the alphas of COLOR_0 and _OPEN (LAMP and MOON as in light.js).
+const LAMP = [1.0, 0.8, 0.58], MOON = [0.55, 0.66, 1.0];
+function split(v) {
+  const aa = LAMP.reduce((s, x) => s + x * x, 0), bb = MOON.reduce((s, x) => s + x * x, 0), ab = LAMP.reduce((s, x, k) => s + x * MOON[k], 0);
+  const av = LAMP.reduce((s, x, k) => s + x * v[k], 0), bv = MOON.reduce((s, x, k) => s + x * v[k], 0);
+  const det = aa * bb - ab * ab;
+  let w = (av * bb - bv * ab) / det, c = (bv * aa - av * ab) / det;
+  if (w < 0) { w = 0; c = Math.max(0, bv / bb); }
+  if (c < 0) { c = 0; w = Math.max(0, av / aa); }
+  return [Math.min(1, w), Math.min(1, c)];
+}
 if (named("Props")) {
   for (const prim of named("Props").getMesh().listPrimitives()) {
-    for (const name of ["COLOR_0", "_OPEN"]) {
+    const night = prim.getAttribute("_NIGHT"), shares = [];
+    if (night) for (let i = 0, v = []; i < night.getCount(); i++) shares.push(split(night.getElement(i, v)));
+    ["COLOR_0", "_OPEN"].forEach((name, slot) => {
       const a = prim.getAttribute(name);
-      if (!a) continue;
+      if (!a) return;
       const n = a.getCount(), size = a.getElementSize(), out = new Uint8Array(n * 4), v = [];
       for (let i = 0; i < n; i++) {
         a.getElement(i, v);
         for (let k = 0; k < 3; k++) out[i * 4 + k] = Math.round(Math.sqrt(Math.min(1, Math.max(0, v[k] ?? 0))) * 255);
-        out[i * 4 + 3] = 255;
+        out[i * 4 + 3] = night ? Math.round(Math.sqrt(shares[i][slot]) * 255) : 255;
       }
       a.setType("VEC4").setArray(out).setNormalized(true);
       if (size !== 4) console.log(name, "widened to VEC4");
+    });
+    if (night) {
+      prim.setAttribute("_NIGHT", null);
+      night.dispose();
+      console.log("_NIGHT packed into the alphas of", shares.length, "vertices");
     }
   }
 }

@@ -4,10 +4,19 @@ import { Vector2 } from "three";
 const LIGHT_RANGE = "2.5";
 
 // three.js has plain AgX only; the renders used AgX "Medium High Contrast" with a warm late sun.
-// This brings the baked light closer: a little more contrast, a little warmer.
+// This brings the baked light closer: a little more contrast, a little warmer. At night the warmth comes
+// from the lamps themselves, so the grade turns neutral and the moon keeps its blue.
 const GRADE = /* glsl */ `
-  vec3 grade(vec3 l) { return pow(max(l, 0.0), vec3(1.18)) * vec3(1.07, 1.0, 0.88); }
+  vec3 grade(vec3 l) { return pow(max(l, 0.0), vec3(1.18)) * mix(vec3(1.07, 1.0, 0.88), vec3(1.0), night); }
 `;
+// Night light against the day's: the room reads as after dark, the lamps' pools stay bright.
+const NIGHT_GAIN = "0.64";
+// After dark the deepest shade keeps a little cold light (the sky through the door and the windows, bouncing),
+// so nothing goes dead black; in units of LIGHT_RANGE.
+const NIGHT_LIFT = "vec3(0.010, 0.013, 0.021)";
+// The two colours the props' night light is split into (assets-src/optimize.mjs): pendant lamps and moon.
+const LAMP = "vec3(1.0, 0.8, 0.58)";
+const MOON = "vec3(0.55, 0.66, 1.0)";
 
 // Shared by every baked surface, so one write updates the whole building.
 export const light = {
@@ -16,6 +25,11 @@ export const light = {
   door: { value: 0 }, // 0 closed .. 1 open
   power: { value: 1 }, // the lights warming up on arrival
   grain: { value: null }, // surface patterns, see grain.js
+  // Night (Hangar.jsx loads these maps the first time the visitor turns the lights down): 0 day .. 1 night.
+  nightShut: { value: null },
+  nightOpen: { value: null },
+  night: { value: 0 },
+  propsNight: { value: 0 }, // 1 once props-night.bin is on the props (Props.jsx); until then they keep the day's light
 };
 
 const vertex = /* glsl */ `
@@ -47,8 +61,11 @@ const baked = /* glsl */ `
   uniform sampler2D shut;
   uniform sampler2D open;
   uniform sampler2D grain;
+  uniform sampler2D nightShut;
+  uniform sampler2D nightOpen;
   uniform float door;
   uniform float power;
+  uniform float night;
   varying vec2 vUv;
   varying vec3 vTint;
   varying float vLook;
@@ -56,7 +73,9 @@ const baked = /* glsl */ `
   varying vec3 vPlace;
   ${GRADE}
   vec3 bakedLight() {
-    return grade(mix(texture2D(shut, vUv).rgb, texture2D(open, vUv).rgb, door) * ${LIGHT_RANGE} * power);
+    vec3 l = mix(texture2D(shut, vUv).rgb, texture2D(open, vUv).rgb, door);
+    if (night > 0.0) l = mix(l, mix(texture2D(nightShut, vUv).rgb, texture2D(nightOpen, vUv).rgb, door) * ${NIGHT_GAIN} + ${NIGHT_LIFT}, night);
+    return grade(l * ${LIGHT_RANGE} * power);
   }
   // Half a step of noise hides the 8-bit steps in the soft light on the walls.
   float dither() { return (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; }
@@ -187,16 +206,20 @@ const floor = /* glsl */ `
 `;
 
 // The scanned props (props.glb): colour from one picture (uv), light baked on the vertices,
-// stored as sqrt(light / LIGHT_RANGE) in 8 bits: COLOR_0 with the door shut, _open with it open.
+// stored as sqrt(light / LIGHT_RANGE) in 8 bits: COLOR_0 with the door shut, _open with it open; the night
+// light comes later from props-night.bin as _night (lamp share, moon share), and is zero until then.
 const propsVertex = /* glsl */ `
   attribute vec4 _open;
+  attribute vec2 _night;
   varying vec2 vUv;
   varying vec3 vShut;
   varying vec3 vOpen;
+  varying vec3 vNight;
   void main() {
     vUv = uv;
     vShut = color.rgb * color.rgb;
     vOpen = _open.rgb * _open.rgb;
+    vNight = _night.x * _night.x * ${LAMP} + _night.y * _night.y * ${MOON};
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
@@ -205,13 +228,16 @@ const propsFragment = /* glsl */ `
   uniform sampler2D map;
   uniform float door;
   uniform float power;
+  uniform float night;
+  uniform float propsNight;
   varying vec2 vUv;
   varying vec3 vShut;
   varying vec3 vOpen;
+  varying vec3 vNight;
   float dither() { return (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; }
   ${GRADE}
   void main() {
-    vec3 lit = grade(mix(vShut, vOpen, door) * ${LIGHT_RANGE} * power);
+    vec3 lit = grade(mix(mix(vShut, vOpen, door), vNight * ${NIGHT_GAIN} + ${NIGHT_LIFT}, night * propsNight) * ${LIGHT_RANGE} * power);
     gl_FragColor = vec4((texture2D(map, vUv).rgb + 0.02) * lit, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -220,15 +246,20 @@ const propsFragment = /* glsl */ `
 `;
 
 /** Shares door and power with the building, so the props dim and brighten with it. */
+/** How bright a printed thing in the room shows (a page, a label, a sticker, a tag): the lamps' warm-up, and less at night. */
+export const shade = () => light.power.value * (1 - 0.42 * light.night.value);
+
 export const propsMaterial = (map) => ({
   vertexShader: propsVertex,
   fragmentShader: propsFragment,
   vertexColors: true,
-  uniforms: { map: { value: map }, door: light.door, power: light.power },
+  uniforms: { map: { value: map }, door: light.door, power: light.power, night: light.night, propsNight: light.propsNight },
 });
 
-// The high windows show the dusk sky; the lamp tubes glow warm. Both live in the Glow mesh.
+// The high windows and the lamp rings, both in the Glow mesh: by day evenly bright; at night the panes
+// show the dark sky (a little moonlit low down) and the lamps burn warmer.
 export const glowShader = {
+  uniforms: { night: light.night, power: light.power },
   vertexShader: /* glsl */ `
     varying vec3 vWorld;
     void main() {
@@ -238,12 +269,15 @@ export const glowShader = {
     }
   `,
   fragmentShader: /* glsl */ `
+    uniform float night;
+    uniform float power;
     varying vec3 vWorld;
     void main() {
       float pane = step(5.6, abs(vWorld.x));
       float h = clamp((vWorld.y - 2.77) / 0.66, 0.0, 1.0);
-      vec3 sky = mix(vec3(0.95, 0.62, 0.40), vec3(0.42, 0.50, 0.66), h);
-      gl_FragColor = vec4(mix(vec3(1.6, 1.38, 1.1), sky, pane), 1.0);
+      vec3 dark = mix(vec3(0.13, 0.17, 0.28), vec3(0.05, 0.07, 0.13), h);
+      vec3 lamp = mix(vec3(1.5, 1.55, 1.6), vec3(2.1, 1.75, 1.32), night) * mix(1.0, power, 1.0 - pane);
+      gl_FragColor = vec4(mix(lamp, mix(vec3(1.5, 1.55, 1.6), dark, night), pane), 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }

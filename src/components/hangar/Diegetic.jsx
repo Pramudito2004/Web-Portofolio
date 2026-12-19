@@ -2,7 +2,7 @@
 
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useRef, useState } from "react";
-import { light } from "./light";
+import { shade as printed } from "./light";
 import * as draw from "./signs";
 
 const pointer = (on) => () => { document.body.style.cursor = on ? "pointer" : ""; };
@@ -20,7 +20,7 @@ function Surface({ make, size, lit = false, decal = false, onClick, ...place }) 
     return () => { alive = false; };
   }, [make]);
   useEffect(() => () => map.dispose(), [map]);
-  useFrame(() => { material.current.color.setScalar(lit ? 1.05 : light.power.value * (decal ? 0.8 : 0.95)); });
+  useFrame(() => { material.current.color.setScalar(lit ? 1.05 : printed() * (decal ? 0.8 : 0.95)); });
   const click = onClick && {
     onClick: (e) => { e.stopPropagation(); if (e.delta <= 6) onClick(); },
     onPointerOver: pointer(true), onPointerOut: pointer(false),

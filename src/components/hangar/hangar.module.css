@@ -55,6 +55,10 @@
 .nav a:active, .nav button:active { color: #8d2a31; }
 .nav [aria-current], .nav [aria-pressed="true"] { color: #1d1b1a; }
 .nav button { margin-left: 0.35rem; border-left: 1px solid rgb(29 27 26 / 0.14); }
+/* Night: a switch at the end of the strip, a crescent that fills when it is on. */
+.nav .night { margin-left: 0; }
+.nav .night[aria-checked="true"] { color: #1d1b1a; }
+.nav .night svg { flex: none; }
 .bay { font-family: var(--font-stencil), "Arial Narrow", sans-serif; font-weight: 700; letter-spacing: 0.02em; }
 .nav .bay { font-size: 1.1rem; line-height: 1; }
 .nav [aria-current] .bay, .nav [aria-pressed="true"] .bay { color: #8d2a31; }
@@ -144,6 +148,8 @@
 .panel p, .panel ul, .panel dl { margin-top: 0.6rem; }
 .panel li { margin-left: 1.1rem; list-style: disc; }
 .panel li a { display: inline-block; padding: 0.8rem 0; margin: -0.65rem 0; text-decoration: underline; text-underline-offset: 3px; } /* list links: a finger-sized hit area */
+/* a desk screen pointed at in the hangar marks its name here, the same as pointing at the name */
+.panel li a:hover, .panel li a[data-hot] { color: #fff; text-decoration-thickness: 2px; }
 .panel dt { font-weight: 600; margin-top: 0.6rem; }
 .panel dd { color: #d9d1c5; }
 .lede { color: #ece6dc; }
@@ -400,6 +406,41 @@
   .reset > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .dock .reset { min-width: 44px; padding: 0; justify-content: center; }
   .review { display: none; }
+}
+
+/* Night mode (html[data-night], night.js): the same chrome after dark. The paper strip turns to a cool night
+   ink so it does not glare over a dark hangar; the plates, dock and labels stay ink, a little cooler, so they
+   sit with the blue of the night instead of the warm afternoon. The accent on dark is the light hangar red
+   the plates already use (#f0a3a8): no glow, no new colour. */
+:global(html[data-night]) .bar { background: rgb(21 23 28 / 0.92); border-bottom-color: rgb(236 230 220 / 0.12); color: #ece6dc; }
+:global(html[data-night]) .nav a, :global(html[data-night]) .nav button { color: #b4ada4; }
+:global(html[data-night]) .nav a:hover, :global(html[data-night]) .nav button:hover,
+:global(html[data-night]) .nav [aria-current], :global(html[data-night]) .nav [aria-pressed="true"],
+:global(html[data-night]) .nav .night[aria-checked="true"] { color: #ece6dc; }
+:global(html[data-night]) .nav a:active, :global(html[data-night]) .nav button:active { color: #f0a3a8; }
+:global(html[data-night]) .nav button { border-left-color: rgb(236 230 220 / 0.12); }
+:global(html[data-night]) .nav [aria-current] .bay, :global(html[data-night]) .nav [aria-pressed="true"] .bay { color: #f0a3a8; }
+:global(html[data-night]) .marker { background: #f0a3a8; }
+:global(html[data-night]) .bar :is(a, button):focus-visible { outline-color: #f0a3a8; }
+:global(html[data-night]) .panel, :global(html[data-night]) .tip { background: rgb(17 19 24 / 0.92); }
+:global(html[data-night]) .panel { border-top-color: #b8444d; }
+:global(html[data-night]) .dock { background: rgb(17 19 24 / 0.86); }
+:global(html[data-night]) .loading { background: #15171c; color: #ece6dc; }
+:global(html[data-night]) .loading small { color: #b4ada4; }
+:global(html[data-night]) .loading button { border-color: #ece6dc; }
+:global(html[data-night]) .loading button:hover { background: rgb(236 230 220 / 0.1); }
+:global(html[data-night]) .loading button:focus-visible { outline-color: #f0a3a8; }
+:global(html[data-night]) .track { background: rgb(236 230 220 / 0.14); }
+:global(html[data-night]) .track span { background: #f0a3a8; }
+:global(html[data-night]) .review { background: rgb(21 23 28 / 0.94); border-color: rgb(236 230 220 / 0.14); color: #b4ada4; }
+:global(html[data-night]) .review button { border-color: rgb(236 230 220 / 0.3); color: #ece6dc; }
+:global(html[data-night]) .review button:hover { background: rgb(236 230 220 / 0.1); }
+:global(html[data-night]) .review button:focus-visible { outline-color: #f0a3a8; }
+:global(html[data-night]) .stage[data-mode="check"] { background: #15171c; }
+:global(html[data-night]) .stage[data-mode="lite"] { background-color: #151820; background-image: url("/images/hangar-poster-night.jpg"); }
+@media (max-aspect-ratio: 104/100) {
+  :global(html[data-night]) .panel { background: rgb(17 19 24 / 0.94); }
+  :global(html[data-night]) .dock:has(> .reset:only-child) { background: rgb(17 19 24 / 0.78); }
 }
 
 /* /details: the cases on paper, for reading at length or sharing a link. The same tabs and type as the

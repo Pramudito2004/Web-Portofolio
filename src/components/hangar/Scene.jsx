@@ -3,11 +3,12 @@
 import { Html, Line } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { AgXToneMapping, Vector3 } from "three";
+import { AgXToneMapping, Color, Vector3 } from "three";
 import Aircraft from "./Aircraft";
 import Hangar from "./Hangar";
 import Outside from "./Outside";
 import { ORBIT, SHEET_MODES, STOPS, ZONES, ease, isWide, mixPose, orbitPose, roamPose, stopPose, walkPose } from "./layout";
+import { light } from "./light";
 import { craft, look, meter, useHangar, walk } from "./store";
 
 const PLAN_AT = { at: [0, 0, 0.25], from: [0, 1, 0.0001] };
@@ -167,6 +168,7 @@ function CameraRig() {
   const size = useThree((s) => s.size);
   useEffect(() => {
     if (process.env.NODE_ENV === "production") return;
+    window.__hangarLight = light;
     window.__hangarProject = (x, y, z) => {
       const v = new Vector3(x, y, z).project(camera);
       return [((v.x + 1) / 2) * size.width, ((1 - v.y) / 2) * size.height];
@@ -273,6 +275,24 @@ function CameraRig() {
   );
 }
 
+// The air beyond the door: warm late-afternoon haze by day, a blue-black one after dark.
+const AIR = { day: [new Color("#e4e0d6"), new Color("#c4a58e")], night: [new Color("#0b0f17"), new Color("#141c2a")] };
+const EXPOSURE = { day: 0.6, night: 0.66 };
+
+/** Background, haze and exposure follow the night (light.night, eased by Hangar). */
+function NightAir() {
+  const seen = useRef(-1);
+  useFrame(({ scene, gl }) => {
+    const n = light.night.value;
+    if (n === seen.current) return;
+    seen.current = n;
+    scene.background?.lerpColors(AIR.day[0], AIR.night[0], n);
+    scene.fog?.color.lerpColors(AIR.day[1], AIR.night[1], n);
+    gl.toneMappingExposure = EXPOSURE.day + (EXPOSURE.night - EXPOSURE.day) * n;
+  });
+  return null;
+}
+
 function PlanOverlay() {
   const aspect = useThree((s) => s.size.width / s.size.height);
   const points = useMemo(() => {
@@ -315,6 +335,7 @@ export default function Scene({ go }) {
       <color attach="background" args={["#e4e0d6"]} />
       <fog attach="fog" args={["#c4a58e", 30, 170]} />
       <CameraRig />
+      <NightAir />
       <Look />
       <SpeedWatch />
       <Suspense fallback={null}><Hangar go={go} /></Suspense>

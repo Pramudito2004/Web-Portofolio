@@ -26,6 +26,18 @@ Design Read: a 3D portfolio walk-through for recruiters in backend and UAV work,
 | Text on ink | `#f3eee6`, muted `#d9d1c5` | 9.5:1 for muted text on the plate at its weakest (0.92 ink over the brightest wall) |
 | Accent: hangar red | `#8d2a31`; on ink `#f0a3a8` | The maroon of the steel frames, floor circle and team cases. Menu marker, bay numbers, the one primary action per stop, "Details". `#f0a3a8` is the same red lightened for dark grounds: 7.2:1 on the plate. On wide screens a 3 px red rule tops the caption plate: the menu's "you are here" marker, repeated |
 
+## Night (the hangar after dark)
+
+The "Night" switch in the strip (a crescent; `role="switch"`, remembered in `localStorage` as `hangar-night`, set before the first paint so nothing flashes) turns the whole hangar and its chrome to night together. Night is a real second light bake, not a dark filter: thin cold moonlight through the high windows and the door, warm downward bay lights over the cart, the desk, the bench and the wall, the desk lamp, the monitors throwing their own light. No bloom and no black holes: the darkest tenth of the room keeps detail.
+
+| Role | Day | Night | Why |
+|---|---|---|---|
+| Strip | paper `#f3eee6`, ink text | ink `rgb(21 23 28 / 0.92)`, text `#ece6dc`, muted `#b4ada4` | A paper strip would glare in a dark room; the same strip in ink keeps its place and its hairline |
+| Caption plate, drawer, dock | ink 0.92 | a cooler ink `rgb(17 19 24 / 0.92)` | Matches the moonlit room instead of the warm afternoon |
+| Accent | `#8d2a31`, on ink `#f0a3a8` | `#f0a3a8`; the plate's rule `#b8444d` | One red in both; no new colour |
+
+Contrast at night, measured at the weakest point (0.92 ink over the brightest part of the scene): `#ece6dc` 14.4:1 on the strip, muted `#b4ada4` 6.3:1, `#f0a3a8` 7.0:1, `#d9d1c5` 9.9:1. Day stays as before (`#5c5552` 6.3:1, `#8d2a31` 7.3:1 on paper).
+
 ## Type
 
 - **Poppins** for everything readable: it is the site's existing face, and the CV and the old pages already use it.

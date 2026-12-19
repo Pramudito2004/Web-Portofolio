@@ -20,6 +20,9 @@ export const useHangar = create(() => ({
   sheet: true, // the stop's text is out (false: folded down to a small label, the whole scene shows)
   view: "peek", // portrait screens: "peek" (a short bar), "details" (the text in full) or "controls" (the flying controls)
   flying: false, // reduced motion: the aircraft lifts only once the visitor flies it
+  night: false, // night mode, the visitor's choice (night.js keeps it between visits)
+  nightReady: { maps: false, props: false }, // the night light maps and the props' night light, loaded on first use
+  screen: null, // the control desk screen pointed at, in the hangar or in the caption ("ai-gcs", "akasha", "hris")
   focus: null, // the Toolbox stop: one group of the pegboard to look at ("backend", "uav", "frontend", "tools"), or the whole board
 }));
 

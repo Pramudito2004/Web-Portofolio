@@ -1373,6 +1373,68 @@ for n in doors:
     objs[n].location.x = 0
 bpy.context.view_layer.update()
 
+
+# ------------------------------------------------------------------ night: the same room after dark
+# The sun is gone; a thin moon comes in cold through the high windows and the door, the pendant lamps
+# and the pool over the aircraft carry the room, and each workstation screen throws a little blue on the
+# desk. Must agree with the night lights in Scene.jsx and Aircraft.jsx.
+MOON_ELEV, MOON_AZ = 30.0, 118.0                         # from -x, a little towards the door
+MOON, LAMP_NIGHT = (0.60, 0.70, 1.0), (1.0, 0.80, 0.58)
+
+
+def night_rig():
+    for o in list(scene.objects):
+        if o.type != "LIGHT":
+            continue
+        kind, d = o.name.split(".")[0], o.data
+        if kind == "Window":
+            d.energy, d.color = 2.0, (0.55, 0.65, 1.0)
+        elif kind == "Lamp":
+            d.energy = 0                                 # the pendants become spots below: high-bay reflectors throw down
+        elif kind == "Fill":
+            d.energy, d.color = 0.1, (0.74, 0.78, 0.92)
+        elif kind == "Stage":
+            d.energy = 0
+        elif kind == "DeskLamp":
+            d.energy = 120
+        elif kind == "Sun":
+            e, a = math.radians(MOON_ELEV), math.radians(MOON_AZ)
+            to_moon = P(math.cos(e) * math.cos(a), math.sin(e), math.cos(e) * math.sin(a))
+            d.energy, d.color, d.angle = 0.3, MOON, math.radians(0.6)
+            o.rotation_euler = (-to_moon).to_track_quat("-Z", "Y").to_euler()
+            print("MOON to the moon (three.js)", tuple(round(v, 3) for v in back(to_moon)))
+    def spot(name, at, power, cone, color=LAMP_NIGHT, aim=(0, -1, 0)):
+        d = bpy.data.lights.new(name, "SPOT")
+        d.energy, d.color, d.spot_size, d.spot_blend, d.shadow_soft_size = power, color, math.radians(cone), 0.7, 0.12
+        o = bpy.data.objects.new(name, d)
+        o.location = P(*at)
+        o.rotation_euler = P(*aim).to_track_quat("-Z", "Y").to_euler()
+        scene.collection.objects.link(o)
+    for x, y, z in lamps:                                # the pendants: pools on the floor, the walls fall away
+        spot("Bay", (x, y - 0.02, z), 80, 72)
+    spot("Bay", (0, 3.6, 0), 70, 56, (1.0, 0.84, 0.64))  # the pool over the aircraft
+    spot("Bay", (-4.9, 3.5, 0), 48, 70)                  # over the control desk
+    spot("Bay", (0.0, 3.5, -5.4), 42, 75)                # over the workbench and the pegboard
+    for name, z, x, yaw in scans.SCREENS:                # the screens' own light on the desk and the wall
+        f = (math.sin(math.radians(yaw)), 0.0, math.cos(math.radians(yaw)))
+        area_light("Screen", (x + f[0] * 0.04, 1.27, z + f[2] * 0.04), (f[0], -0.25, f[2]), (0.5, 0.29), 3.2, (0.62, 0.78, 1.0))
+    for l in wt.links:
+        if l.to_node.name == "Background":
+            wt.links.remove(l)
+    sky[0].default_value, sky[1].default_value = (0.010, 0.016, 0.036, 1.0), 1.0
+
+
+night_rig()
+bake("light-night")
+bake_props("Night")
+for n, s in (("Door_L", -1), ("Door_R", 1)):
+    objs[n].location.x = s * DOOR_W / 2
+bpy.context.view_layer.update()
+bake("light-night-open")
+for n in doors:
+    objs[n].location.x = 0
+bpy.context.view_layer.update()
+
 # props.glb: the door-shut light as COLOR_0, the door-open light as the custom attribute _OPEN
 me = props_obj.data
 openl = me.attributes.new("_open", "FLOAT_VECTOR", "POINT")
@@ -1380,6 +1442,10 @@ src = np.empty(len(me.vertices) * 4, np.float32)
 me.color_attributes["Open"].data.foreach_get("color", src)
 openl.data.foreach_set("vector", src.reshape(-1, 4)[:, :3].ravel())
 me.color_attributes.remove(me.color_attributes["Open"])
+nightl = me.attributes.new("_night", "FLOAT_VECTOR", "POINT")          # optimize.mjs packs it into the two spare alphas
+me.color_attributes["Night"].data.foreach_get("color", src)
+nightl.data.foreach_set("vector", src.reshape(-1, 4)[:, :3].ravel())
+me.color_attributes.remove(me.color_attributes["Night"])
 me.color_attributes.active_color = me.color_attributes["Shut"]
 bpy.ops.object.select_all(action="DESELECT")
 props_obj.select_set(True)

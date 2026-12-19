@@ -197,10 +197,11 @@ export default function Awards({ nodes, go }) {
   const glow = useRef(null);
   useEffect(() => { glow.current = kit; }, [kit]);
   useFrame(() => {
-    const g = glow.current, k = light.power.value;
+    const g = glow.current, k = light.power.value, n = light.night.value;
     if (!g) return;
-    g.bulb.color.setRGB(k, 0.945 * k, 0.84 * k);
-    g.light.opacity = 0.42 * k;
+    // after dark the picture lights are what the wall is seen by: the bulb a little warmer, the pool stronger
+    g.bulb.color.setRGB(k * (1 + 0.25 * n), 0.945 * k * (1 + 0.15 * n), 0.84 * k);
+    g.light.opacity = (0.42 + 0.26 * n) * k;
   });
   const [font, setFont] = useState(draw.fontReady);
   useEffect(() => {
