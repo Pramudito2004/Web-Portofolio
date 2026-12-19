@@ -5,6 +5,9 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ImageBitmapLoader, SRGBColorSpace, Texture } from "three";
 import Ambient from "./Ambient";
+import Awards from "./Awards";
+import Board from "./Board";
+import Diegetic from "./Diegetic";
 import { PLATFORM, STOPS, ease } from "./layout";
 import { light } from "./light";
 import Props from "./Props";
@@ -25,9 +28,13 @@ const PHOTOS = [
 
 // anchor name in the model -> [stop it belongs to, picture, lit from within?]
 const SIGNS = {
-  "Screen_ai-gcs": ["ai-gcs", () => draw.screen("AI Ground Control", "Map, flight display, voice commands"), true],
-  Screen_akasha: ["akasha", () => draw.screen("Akasha Planner", "Ground control on Android"), true],
-  Screen_hris: ["hris", () => draw.screen("HR System", "Attendance, projects, reports"), true],
+  // each project's screen carries its detail: what it is, my part, the stack (copy from docs/naskah-hanggar.md)
+  "Screen_ai-gcs": ["ai-gcs", () => draw.screen("AI Ground Control", "Fly a quadplane from a browser, by voice or by text.",
+    "Led the programming team; wrote the first WebSocket bridge and web interface.", ["Python", "WebSocket", "MAVLink", "MAVProxy", "OpenAI API"]), true],
+  Screen_akasha: ["akasha", () => draw.screen("Akasha Planner", "A ground control station that fits on an Android device.",
+    "Led development; wrote the MAVLink layer for commands and telemetry.", ["Kotlin", "Java", "MAVLink", "Android"]), true],
+  Screen_hris: ["hris", () => draw.screen("HR System", "Daily HR work for more than 100 employees, in one system.",
+    "Backend in a 10-person intern team: database, REST API, rules, role-based access.", ["Laravel", "Inertia.js", "MySQL", "REST API"]), true],
   Page_left: ["logbook", () => draw.page("Experience", [
     ["PT Indarchi Architect Team", "Software Engineer Intern, 2025\u00a0–\u00a02026"],
     ["Bengawan Unmanned Vehicle", "Head of Programming and GCS, 2024\u00a0–\u00a02025"],
@@ -42,10 +49,6 @@ const SIGNS = {
   Print_clover: ["aircraft", () => draw.stamp("CLOVER")],
   Print_fragile: ["aircraft", draw.fragile],
   Print_extinguisher: ["aircraft", draw.extinguisher],
-  Award_0: ["wall", () => draw.plaque("2nd Place", "KRTI 2024 Region 1")],
-  Award_1: ["wall", () => draw.plaque("Top 10", "Indonesia Aerospace Hackathon")],
-  Award_2: ["wall", () => draw.plaque("Copyright", "Akasha Planner")],
-  Award_3: ["wall", () => draw.plaque("Publication", "First author, 2026")],
 };
 const SCREENS = Object.values(SIGNS).filter((s) => s[2]).map((s) => s[0]);
 
@@ -55,7 +58,7 @@ const pointer = (on) => () => { document.body.style.cursor = on ? "pointer" : ""
 const Plate = ({ anchor, onClick, children }) => (
   <mesh
     position={anchor.position} quaternion={anchor.quaternion}
-    onClick={(e) => { e.stopPropagation(); onClick(); }}
+    onClick={(e) => { e.stopPropagation(); if (e.delta <= 6) onClick(); }}
     onPointerOver={pointer(true)} onPointerOut={pointer(false)}
   >
     <planeGeometry args={[anchor.userData.width, anchor.userData.height]} />
@@ -163,6 +166,9 @@ export default function Hangar({ go }) {
       {Object.entries(SIGNS).map(([name, [stop, make, lit]]) => (
         <Sign key={name} anchor={nodes[name]} stop={stop} make={make} lit={lit} go={go} />
       ))}
+      <Board go={go} />
+      <Diegetic go={go} />
+      <Awards nodes={nodes} go={go} />
       {wallSeen && PHOTOS.map((src, i) => <Photo key={src} src={src} anchor={nodes[`Photo_${i}`]} wait={i * 180} go={go} />)}
     </group>
   );

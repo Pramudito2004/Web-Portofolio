@@ -21,3 +21,7 @@ The site credits these in the Contact section of `src/app/hangar/page.js`, with 
 The site still credits Poly Haven as a courtesy. The full list of models, authors and uses is in `assets-src/hangar/preview/assets-compare/README.md`:
 - 25 props, among them the storage rack, boxes, crates, tool chest, vice, hand tools, stool, arm lamp, tool cart and wiring pieces.
 - The surface scans used in the bake: concrete, oak veneer, plywood and plaster.
+
+## Logos on the toolbox tags
+
+Technology logos come from [Simple Icons](https://simpleicons.org) 16.41 (CC0 1.0), copied as SVG paths into `src/components/hangar/logos.js`. The marks themselves belong to their owners; the page says so in its "3D credits" fold. ArduPilot, MAVLink, MAVProxy, Mission Planner and REST API have no Simple Icons logo and use simple glyphs drawn in `signs.js` instead.

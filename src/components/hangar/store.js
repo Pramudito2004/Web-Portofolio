@@ -13,10 +13,23 @@ export const useHangar = create(() => ({
   limit: false, // the last request hit the edge of the safe box
   mode: "check", // "3d", or "lite" for the poster without WebGL (see support.js)
   ready: { hangar: false, aircraft: false }, // the loading screen waits for both
+  roam: false, // free roam: the visitor orbits the whole hangar, the text steps aside
+  touring: false, // the tour replays itself, stop by stop
+  turned: false, // the visitor has dragged the view away from the stop's own angle
+  dragged: false, // the visitor has found the drag once: the hint about it is no longer needed
+  sheet: true, // the stop's text is out (false: folded down to a small label, the whole scene shows)
+  flying: false, // reduced motion: the aircraft lifts only once the visitor flies it
 }));
 
 export const resetPilot = () => useHangar.setState({ pilot: { x: 0, y: 0, z: 0, yaw: 0 }, tilt: 0, apart: false, limit: false });
 
+// Where the aircraft really is, written by Aircraft every frame: the pilot pad starts and stops
+// its moves from here, and the camera follows it a little. Offsets from the hover point, degrees.
+export const craft = { yaw: 0, yawRate: 0, pos: [0, 0, 0], vel: [0, 0, 0], flown: false };
+
 // Changes every frame, so it lives outside React.
 export const walk = { index: 0, local: 0, travel: 0, jump: null };
 export const meter = { fps: 0, calls: 0, triangles: 0 };
+// Where the visitor has dragged the camera: turn round and tilt over the subject (radians),
+// and zoom as a factor on the distance. CameraRig eases towards these.
+export const look = { turn: 0, tilt: 0, zoom: 1 };

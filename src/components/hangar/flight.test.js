@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AIRCRAFT_Y } from "./layout";
-import { INDOORS, SAFE, drift, inside, steer, takeoff } from "./flight";
+import { INDOORS, SAFE, STRIP, climbPitch, drift, inside, steer, stripped, takeoff, turn } from "./flight";
 
 const samples = Array.from({ length: 401 }, (_, i) => i / 400);
 
@@ -81,5 +81,54 @@ describe("hover", () => {
     expect(s.pos[0]).toBeCloseTo(0.3, 1);
     expect(s.pos[1]).toBeCloseTo(0.2, 1);
     expect(s.pos[2]).toBeCloseTo(0.4, 1);
+  });
+});
+
+describe("turning", () => {
+  it("builds the turn up and lets it die away, banking into it", () => {
+    const s = { yaw: 0, yawRate: 0 };
+    const rates = [], banks = [];
+    for (let i = 0; i < 600; i++) {
+      banks.push(turn(s, 90, 1 / 60));
+      rates.push(s.yawRate);
+    }
+    expect(rates[0]).toBeLessThan(10); // no jump at the start
+    expect(Math.max(...rates)).toBeLessThanOrEqual(60);
+    expect(s.yaw).toBeCloseTo(90, 1);
+    expect(Math.abs(s.yawRate)).toBeLessThan(0.5);
+    expect(Math.min(...banks)).toBeLessThan(-1); // turning left dips the left wing
+    expect(Math.min(...banks)).toBeGreaterThanOrEqual(-INDOORS.roll);
+  });
+
+  it("stops on the heading without swinging past it, for a tap and for a whole circle", () => {
+    for (const target of [30, -30, 360]) {
+      const s = { yaw: 0, yawRate: 0 };
+      let furthest = 0, settledAt = -1;
+      for (let i = 0; i < 60 * 12; i++) {
+        turn(s, target, 1 / 60);
+        furthest = Math.max(furthest, s.yaw * Math.sign(target));
+        if (settledAt < 0 && s.yaw === target && s.yawRate === 0) settledAt = i / 60;
+      }
+      expect(furthest).toBeLessThanOrEqual(Math.abs(target) + 0.5);
+      expect(settledAt).toBeGreaterThan(0);
+      expect(settledAt).toBeLessThan(Math.abs(target) === 360 ? 9 : 3);
+    }
+  });
+
+  it("noses up a little when climbing and down when descending", () => {
+    expect(climbPitch(0.3)).toBeGreaterThan(0);
+    expect(climbPitch(-0.3)).toBeLessThan(0);
+    expect(Math.abs(climbPitch(5))).toBeLessThanOrEqual(2.5);
+  });
+});
+
+describe("taking it apart", () => {
+  it("lifts the covers first and the rotors last, and puts every part back", () => {
+    const n = STRIP.length;
+    expect(stripped(0.2, 0, n)).toBeGreaterThan(stripped(0.2, n - 1, n));
+    for (let i = 0; i < n; i++) {
+      expect(stripped(0, i, n)).toBe(0);
+      expect(stripped(1, i, n)).toBe(1);
+    }
   });
 });

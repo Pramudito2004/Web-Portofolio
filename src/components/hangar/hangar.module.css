@@ -1,103 +1,287 @@
-/* Greybox styling only: enough to judge layout, not the final design. */
+/* Hangar page. Direction and the reason for every choice: DESIGN.md (paper, ink, hangar red; stencilled bay numbers). */
 
 /* The old site's chrome and scroll behaviour do not belong on this page. */
 :global(body):has(.stage) > :global(nav),
 :global(body):has(.stage) > :global(footer) { display: none; }
 :global(html):has(.stage) { scroll-behavior: auto; }
+:global(html):has(.stage[data-roam]) { overflow: hidden; }
 
 .stage { position: fixed; inset: 0; height: 100lvh; }
+/* Only sideways drags turn the view on a touch screen; the rest scrolls the page. */
+.stage canvas { touch-action: pan-y; }
+.stage[data-orbit] canvas, .stage[data-roam] canvas { cursor: grab; }
+.stage[data-roam] canvas { touch-action: none; }
 /* No 3D (asked for, no WebGL or AVIF, or it failed): a still picture of the hangar behind the text. */
 .stage[data-mode="lite"] { background: #cbbfb2 url("/images/hangar-poster.jpg") 68% 50% / cover no-repeat; }
-.stage[data-mode="check"] { background: #e4e0d6; }
+.stage[data-mode="check"] { background: #e9e3d9; }
 :global(body):has(.stage[data-mode="lite"]) .controls .pilot,
 :global(body):has(.stage[data-mode="lite"]) .controls label,
 :global(body):has(.stage[data-mode="lite"]) .hint { display: none; }
+
+/* Every control on the page says it can be used. */
+.bar :is(a, button), .panel :is(a, button, summary), .dock button, .review button, .loading button { cursor: pointer; }
+.panel :is(button, input):disabled { cursor: not-allowed; }
+
 .loading {
   position: fixed; inset: 0; z-index: 30; display: grid; place-content: center; justify-items: center; gap: 0.75rem;
-  background: radial-gradient(circle at 50% 40%, #f4ece2, #d9c9b8); color: #1d1b1a; transition: opacity 0.6s ease;
+  background: #ece6dc; color: #1d1b1a; transition: opacity 0.6s ease;
 }
 .loading[data-done] { opacity: 0; pointer-events: none; }
-.loading p { margin: 0; font-weight: 600; letter-spacing: 0.02em; }
+.loading p { margin: 0; font-weight: 600; }
 .loading small { font-variant-numeric: tabular-nums; color: #5c5552; }
-.loading button { margin-top: 0.5rem; padding: 0.55rem 1rem; border-radius: 999px; border: 1px solid #1d1b1a; background: #fff; font-weight: 600; cursor: pointer; }
-.bar { width: min(60vw, 16rem); height: 3px; background: #0001; border-radius: 3px; overflow: hidden; }
-.bar span { display: block; height: 100%; background: #6d2026; transform-origin: left; transition: transform 0.3s ease; }
-@media (prefers-reduced-motion: reduce) { .loading, .bar span { transition: none; } }
+.loading button { margin-top: 0.5rem; padding: 0.6rem 1rem; min-height: 44px; border-radius: 4px; border: 1px solid #1d1b1a; font-weight: 600; }
+.loading button:hover { background: rgb(255 255 255 / 0.55); }
+.track { width: min(60vw, 16rem); height: 3px; background: rgb(29 27 26 / 0.12); overflow: hidden; }
+.track span { display: block; height: 100%; background: #8d2a31; transform-origin: left; transition: transform 0.3s ease; }
+@media (prefers-reduced-motion: reduce) { .loading, .track span { transition: none; } }
 
-.nav {
-  position: fixed; z-index: 20; top: 0; left: 0; right: 0;
-  display: flex; gap: 0.25rem; justify-content: center;
-  padding: 0.75rem; overflow-x: auto;
+/* Top strip: name, the five places with their bay numbers, and the 360° view, in one language. */
+.bar {
+  position: fixed; z-index: 20; top: 0; left: 0; right: 0; height: 3.25rem;
+  display: flex; align-items: stretch; gap: 1rem; padding: 0 1.25rem 0 5vw;
+  background: rgb(243 238 230 / 0.92); border-bottom: 1px solid rgb(29 27 26 / 0.14); color: #1d1b1a;
 }
-.nav a {
-  padding: 0.55rem 0.9rem; border-radius: 999px; white-space: nowrap;
-  font-size: 0.85rem; font-weight: 500; color: #1d1b1a; background: #ffffffd9;
+.mark { display: flex; align-items: center; min-height: 44px; margin-right: auto; font-weight: 600; font-size: 0.95rem; letter-spacing: -0.01em; }
+.nav { position: relative; display: flex; align-items: stretch; }
+.nav a, .nav button {
+  display: flex; align-items: center; gap: 0.45rem; padding: 0 0.85rem; min-height: 44px;
+  font-size: 0.88rem; font-weight: 500; color: #5c5552; white-space: nowrap; transition: color 0.2s;
 }
-.nav a[aria-current] { background: #6d2026; color: #fff; }
+.nav a:hover, .nav button:hover { color: #1d1b1a; }
+.nav a:active, .nav button:active { color: #8d2a31; }
+.nav [aria-current], .nav [aria-pressed="true"] { color: #1d1b1a; }
+.nav button { margin-left: 0.35rem; border-left: 1px solid rgb(29 27 26 / 0.14); }
+.bay { font-family: var(--font-stencil), "Arial Narrow", sans-serif; font-weight: 700; letter-spacing: 0.02em; }
+.nav .bay { font-size: 1.1rem; line-height: 1; }
+.nav [aria-current] .bay, .nav [aria-pressed="true"] .bay { color: #8d2a31; }
+/* the painted bar under the current place */
+.marker {
+  position: absolute; left: 0; bottom: -1px; height: 3px; width: 0; opacity: 0; background: #8d2a31;
+  transition: transform 0.45s cubic-bezier(0.65, 0, 0.35, 1), width 0.45s cubic-bezier(0.65, 0, 0.35, 1), opacity 0.3s;
+}
 
+/* What the hands can do right now, at the foot of the view: an ink label, so it reads on the light floor. */
+.dock {
+  position: fixed; z-index: 20; left: 50%; bottom: 1rem; transform: translateX(-50%);
+  display: flex; gap: 0.6rem; align-items: center; padding: 0.25rem;
+  background: rgb(29 27 26 / 0.84); border-radius: 4px; color: #f3eee6; font-size: 0.82rem; white-space: nowrap;
+  animation: dock 0.35s ease-out;
+}
+.dock:empty { display: none; }
+.dock > span { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.6rem; }
+.dock button { min-height: 44px; padding: 0 0.85rem; border-radius: 3px; color: #f3eee6; font-weight: 600; }
+/* a hairline between what to do and the button, not a frame inside a frame */
+.dock > span + button { position: relative; margin-left: -0.2rem; }
+.dock > span + button::before { content: ""; position: absolute; left: 0; top: 25%; bottom: 25%; width: 1px; background: rgb(243 238 230 / 0.3); }
+.dock button:hover { background: rgb(243 238 230 / 0.12); }
+.dock button:active { background: rgb(243 238 230 / 0.2); }
+.hint360 svg { flex: none; opacity: 0.9; }
+@keyframes dock { from { opacity: 0; translate: 0 4px; } }
+@media (prefers-reduced-motion: reduce) { .dock { animation: none; } }
+
+/* Review tools (floor plan, frame rate): desktop only. */
 .review {
   position: fixed; z-index: 20; right: 0.75rem; bottom: 0.75rem;
-  display: flex; gap: 0.75rem; align-items: center;
-  padding: 0.35rem 0.75rem 0.35rem 0.35rem; border-radius: 999px;
-  background: #1d1b1a; color: #fff; font-size: 0.75rem; font-variant-numeric: tabular-nums;
+  display: flex; gap: 0.75rem; align-items: center; padding: 0.25rem 0.6rem 0.25rem 0.25rem;
+  background: rgb(243 238 230 / 0.94); border: 1px solid rgb(29 27 26 / 0.14); border-radius: 4px;
+  color: #5c5552; font-size: 0.72rem; font-variant-numeric: tabular-nums;
 }
-.review button { background: #fff; color: #1d1b1a; border-radius: 999px; padding: 0.45rem 0.8rem; font-weight: 600; cursor: pointer; }
+.review button { border: 1px solid rgb(29 27 26 / 0.3); border-radius: 3px; padding: 0.35rem 0.6rem; font-weight: 600; color: #1d1b1a; }
+.review button:hover { background: rgb(255 255 255 / 0.55); }
 
-/* Clicks fall through to the hangar except on the panels. */
-.walk { position: relative; z-index: 10; pointer-events: none; }
+/* Clicks fall through to the hangar except on the text. */
+.walk { position: relative; z-index: 10; pointer-events: none; transition: opacity 0.5s, visibility 0.5s; }
 .walk[data-plan] { visibility: hidden; }
+:global(body):has(.stage[data-roam]) .walk { opacity: 0; visibility: hidden; }
 
 /* How long the camera waits at a stop after its text is fully in view. */
 .stop::after { content: ""; display: block; height: 60svh; }
-.stop:last-child::after { height: 220svh; }
-.pin { position: sticky; top: 0; min-height: 100svh; display: flex; align-items: center; padding: 5rem 0 4rem 5vw; }
+/* The takeoff: about one screen of scrolling, finished by itself once the visitor stops (HangarStage). */
+.stop:last-child::after { height: 110svh; }
+/* The caption keeps to the lower left; the subject has the rest of the screen (FRAME_WIDE in layout.js). */
+.pin { position: sticky; top: 0; min-height: 100svh; display: flex; align-items: flex-end; padding: 5rem 0 2.75rem 4vw; }
 
-.panel {
-  pointer-events: auto; width: min(29rem, 36vw);
-  padding: 1.75rem; border-radius: 0.75rem;
-  background: #fdfcf9; color: #1d1b1a; line-height: 1.6;
+/* A stop's caption over the full-screen hangar. Its details are in the hangar itself (screens, logbook,
+   pegboard, wall, plate, departures board); here only a heading, a line or two and what to do next.
+   Light words on one directional scrim: dark from the screen's left edge and foot, fading right and up,
+   only as tall as the caption. Strong (0.8) under every word, so even muted text keeps 7:1 on the
+   brightest wall; no blur, no box. */
+.panel { position: relative; isolation: isolate; pointer-events: auto; width: min(26rem, 32vw); color: #f3eee6; line-height: 1.55; }
+.panel::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  top: -6.5rem; bottom: -2.75rem; left: -4vw; right: -18rem;
+  /* long eased fades to the right and up, so it reads as shade from the corner, not as a band */
+  background: linear-gradient(90deg, rgb(18 16 15 / 0.8) 0, rgb(18 16 15 / 0.8) calc(100% - 18rem), rgb(18 16 15 / 0.56) calc(100% - 12rem),
+    rgb(18 16 15 / 0.22) calc(100% - 6rem), transparent);
+  -webkit-mask: linear-gradient(transparent, rgb(0 0 0 / 0.25) 2.25rem, rgb(0 0 0 / 0.7) 4.5rem, #000 6.5rem);
+  mask: linear-gradient(transparent, rgb(0 0 0 / 0.25) 2.25rem, rgb(0 0 0 / 0.7) 4.5rem, #000 6.5rem);
 }
-.panel h1 { font-size: clamp(2rem, 3.4vw, 3rem); line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; text-wrap: balance; }
-.panel h2 { font-size: clamp(1.5rem, 2.2vw, 2rem); line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
-.panel h3 { font-weight: 600; margin-top: 1rem; }
-.panel p, .panel ul, .panel dl { margin-top: 0.75rem; }
+.fold {
+  position: absolute; top: -0.6rem; right: -0.5rem; display: inline-flex; align-items: center; gap: 0.45rem;
+  min-height: 44px; padding: 0 0.5rem; font-size: 0.8rem; font-weight: 500; color: #d9d1c5;
+}
+.fold:hover { color: #fff; }
+.fold span { width: 0.7rem; height: 2px; background: currentColor; }
+/* the dash becomes a plus when folded */
+.walk[data-folded] .fold span { height: 0.7rem; background: linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat, linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat; }
+.place { display: flex; align-items: baseline; gap: 0.6rem; margin: 0 0 0.5rem; font-size: 0.82rem; font-weight: 500; color: #d9d1c5; }
+.place .bay { font-size: 2.2rem; line-height: 0.85; color: #f0a3a8; }
+.panel h1 { font-size: clamp(2rem, 3.2vw, 2.9rem); line-height: 1.05; font-weight: 700; letter-spacing: -0.025em; text-wrap: balance; color: #fbf8f3; }
+.panel h2 { font-size: clamp(1.5rem, 2.1vw, 1.95rem); line-height: 1.15; font-weight: 700; letter-spacing: -0.015em; text-wrap: balance; color: #fbf8f3; }
+.panel h3 { font-weight: 600; margin-top: 0.9rem; color: #fbf8f3; }
+.panel p, .panel ul, .panel dl { margin-top: 0.6rem; }
 .panel li { margin-left: 1.1rem; list-style: disc; }
-.panel dt { font-weight: 600; margin-top: 0.75rem; }
-.panel dd { color: #55504a; }
-.panel summary { cursor: pointer; font-weight: 600; margin-top: 1rem; color: #6d2026; padding: 0.4rem 0; }
-.role { font-weight: 600; color: #6d2026; }
-.tech { font-size: 0.85rem; color: #55504a; }
-.actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.25rem; }
-.actions a, .controls button {
-  display: inline-block; padding: 0.65rem 1.1rem; border-radius: 999px;
-  border: 1px solid #1d1b1a; font-weight: 600; font-size: 0.9rem; cursor: pointer;
+.panel li a { display: inline-block; padding: 0.7rem 0; margin: -0.55rem 0; text-decoration: underline; text-underline-offset: 3px; } /* list links: a finger-sized hit area */
+.panel dt { font-weight: 600; margin-top: 0.6rem; }
+.panel dd { color: #d9d1c5; }
+.lede { color: #ece6dc; }
+.role { font-weight: 600; color: #d9d1c5; }
+.tech { color: #d9d1c5; font-size: 0.85rem; }
+/* Details: folded by default, open in place */
+.more { margin-top: 0.4rem; font-size: 0.92rem; }
+.panel summary { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 44px; font-weight: 600; color: #f0a3a8; list-style: none; }
+.panel summary::-webkit-details-marker { display: none; }
+.panel summary::before { content: ""; width: 0.45rem; height: 0.45rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform 0.2s; }
+.panel details[open] > summary::before { transform: rotate(45deg); }
+.panel summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* an open details list never pushes the caption past the top bar: it scrolls inside */
+.more[open] { max-height: 42svh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgb(243 238 230 / 0.35) transparent; }
+.more[open] > summary { position: sticky; top: 0; }
+
+/* Buttons: stamped placards, small radius. One solid red action per stop; the rest outlined. */
+.actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.1rem; }
+.actions a, .controls button, .end a, .end button {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0.55rem 1.05rem; border-radius: 4px;
+  border: 1px solid rgb(243 238 230 / 0.45); font-weight: 600; font-size: 0.9rem; color: #f3eee6;
+  transition: background 0.2s, border-color 0.2s;
 }
-.actions a:first-child { background: #6d2026; border-color: #6d2026; color: #fff; }
-.controls { margin-top: 1.25rem; display: grid; gap: 1rem; justify-items: start; }
+.actions a:hover, .controls button:hover:not(:disabled), .end a:hover, .end button:hover { background: rgb(243 238 230 / 0.12); border-color: #f3eee6; }
+.actions a:active, .controls button:active:not(:disabled), .end a:active, .end button:active { background: rgb(243 238 230 / 0.2); }
+.actions a:first-child { background: #8d2a31; border-color: #b0434b; color: #fff; }
+.actions a:first-child:hover { background: #a1323a; border-color: #c25a61; }
+.end { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.8rem; }
+.end a, .end button { font-size: 0.84rem; padding: 0.5rem 0.85rem; }
+.step {
+  display: flex; justify-content: space-between; margin-top: 1rem; padding-top: 0.1rem;
+  border-top: 1px solid rgb(243 238 230 / 0.18); font-size: 0.85rem; font-weight: 600;
+}
+.step a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; color: #d9d1c5; }
+.step a:hover { color: #fff; }
+.step a:last-child { margin-left: auto; color: #f3eee6; }
+.step a:last-child:hover { color: #f0a3a8; }
+
+.controls { margin-top: 1rem; display: grid; gap: 0.75rem; justify-items: start; }
 .controls label { display: flex; align-items: center; gap: 0.75rem; width: 100%; font-size: 0.85rem; font-weight: 600; }
-.controls input { flex: 1; accent-color: #6d2026; height: 2rem; }
-.controls button:disabled, .controls input:disabled { opacity: 0.4; cursor: not-allowed; }
-.pilot { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-start; }
+.controls input { flex: 1; accent-color: #f0a3a8; height: 2.75rem; }
+.controls button:disabled, .controls input:disabled { opacity: 0.4; }
+.pilot { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-start; }
 .pad { display: grid; grid-template-columns: repeat(3, auto); gap: 0.35rem; }
-.pad:last-child { grid-template-columns: auto; }
-.controls .pad button { min-width: 2.75rem; min-height: 2.75rem; padding: 0.45rem 0.7rem; background: #fdfcf9; }
-.controls .pad button:active { background: #efe7df; }
-.hint { margin: 0; font-size: 0.8rem; color: #5c5552; }
+.pad + .pad { grid-template-columns: auto; }
+.controls .pad button { min-width: 2.75rem; min-height: 2.75rem; padding: 0.45rem 0.7rem; justify-content: center; }
+/* held down to fly: no text selection or long-press menu, and the finger keeps the button */
+.pad button { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.controls button[aria-pressed="true"] { border-color: #f0a3a8; color: #f0a3a8; }
+.hint { margin: 0; font-size: 0.82rem; color: #d9d1c5; }
 .row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 
-.panel a:focus-visible, .panel button:focus-visible, .panel input:focus-visible, .panel summary:focus-visible,
-.nav a:focus-visible, .review button:focus-visible { outline: 3px solid #1565c0; outline-offset: 2px; }
+/* Toolbox: the list stays for screen readers, the light version and phones; the board shows it in the hangar. */
+.stack { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 1rem; font-size: 0.88rem; }
+.stack dt { margin: 0; }
+.stack dd { margin: 0; }
 
-/* Portrait screens: hangar above, text below. Must match isWide() in layout.js. */
-@media (max-aspect-ratio: 104/100) {
-  .nav { gap: 0.15rem; padding: 0.6rem 0.4rem; }
-  .nav a { padding: 0.6rem 0.65rem; font-size: 0.8rem; }
-  .nav a span { display: none; }
-  .pin { align-items: flex-start; padding: 52svh 0 0; }
-  .panel { width: 100%; min-height: 48svh; padding: 1.4rem 1.25rem 4.5rem; border-radius: 1rem 1rem 0 0; background: #fdfcf9; }
-  .review span { display: inline; }
+/* A tag looked at closely: an ink label like the dock (it floats, so it alone keeps a shadow). */
+.tip {
+  width: max-content; max-width: 15rem; padding: 0.55rem 0.75rem; border-radius: 4px; pointer-events: none;
+  background: rgb(29 27 26 / 0.92); color: #f3eee6; box-shadow: 0 8px 22px -10px rgb(0 0 0 / 0.55);
+  font-size: 0.8rem; line-height: 1.45; transform: translate(-50%, 0.6rem); /* below the tag: above it the menu may cover it */
+  animation: tip 0.2s ease-out;
 }
-.credits { margin-top: 1.25rem; font-size: 0.78rem; color: #5c5552; }
+.tip strong { display: block; font-size: 0.92rem; }
+.tip small { display: block; font-size: 0.72rem; font-weight: 600; color: #f0a3a8; }
+@keyframes tip { from { opacity: 0; } }
+
+/* A stop's lines come in once, in reading order, the first time it shows (the attribute is set by script). */
+.walk[data-reveal] .panel > * { transition: opacity 0.5s ease, transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.walk[data-reveal] .panel:not([data-in]) > * { opacity: 0; transform: translateY(8px); }
+.walk[data-reveal] .panel > :nth-child(3) { transition-delay: 0.05s; }
+.walk[data-reveal] .panel > :nth-child(4) { transition-delay: 0.1s; }
+.walk[data-reveal] .panel > :nth-child(n + 5) { transition-delay: 0.15s; }
+@media (prefers-reduced-motion: reduce) {
+  .walk[data-reveal] .panel > * { transition: opacity 0.2s; transition-delay: 0s !important; }
+  .walk[data-reveal] .panel:not([data-in]) > * { transform: none; }
+  .marker, .tip { transition: none; animation: none; }
+  .panel summary::before { transition: none; }
+}
+
+.bar :is(a, button):focus-visible, .review button:focus-visible, .loading button:focus-visible { outline: 3px solid #8d2a31; outline-offset: 2px; }
+.panel :is(a, button, input, summary):focus-visible, .dock button:focus-visible { outline: 3px solid #f3eee6; outline-offset: 2px; }
+.fold:focus-visible { outline-offset: -3px; }
+
+.credits { margin-top: 0.4rem; font-size: 0.8rem; color: #d9d1c5; }
 .credits ul { margin: 0.4rem 0; padding-left: 1.1rem; }
 .credits p { margin: 0.4rem 0; font-size: inherit; }
-.credits a { color: #6d2026; }
+.credits a { color: #f3eee6; text-decoration: underline; text-underline-offset: 2px; }
+/* small print, but each link still gets a finger-sized hit area */
+.credits a { display: inline-block; padding: 0.85rem 0; margin: -0.85rem 0; }
+
+/* Folded: the caption is away, only an ink label stays at the foot of the view (bay, title, Show text). */
+.walk[data-folded] .pin { padding-bottom: 1rem; }
+.walk[data-folded] .panel {
+  display: flex; align-items: center; gap: 0.7rem; width: auto; max-width: min(34rem, calc(100vw - 2rem));
+  padding: 0.2rem 0.2rem 0.2rem 0.85rem; background: rgb(29 27 26 / 0.86); border-radius: 4px;
+}
+.walk[data-folded] .panel::before { display: none; }
+.walk[data-folded] .panel > :not(.fold, .place, h1, h2) { display: none; }
+.walk[data-folded] .place { margin: 0; }
+.walk[data-folded] .place span { display: none; }
+.walk[data-folded] .place .bay { font-size: 1.35rem; line-height: 1; }
+.walk[data-folded] .panel :is(h1, h2) { order: 1; min-width: 0; margin: 0; font-size: 1rem; line-height: 1.3; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.walk[data-folded] .fold { order: 2; position: static; flex: none; margin-left: 0.4rem; padding: 0 0.75rem; border-left: 1px solid rgb(243 238 230 / 0.22); color: #f3eee6; font-weight: 600; }
+
+/* Middle widths (small laptops, landscape tablets): no name in the strip, shorter menu. */
+@media (max-width: 1100px) and (min-aspect-ratio: 105/100) {
+  .long { display: none; }
+  .nav a, .nav button { padding: 0 0.6rem; }
+}
+
+/* Portrait screens: the hangar full screen, the caption in a drawer from the foot that folds to one line.
+   Must match isWide() in layout.js. */
+@media (max-aspect-ratio: 104/100) {
+  .bar { height: auto; padding: env(safe-area-inset-top) 0 0; gap: 0; }
+  .mark, .long { display: none; }
+  .nav { flex: 1; }
+  .nav a, .nav button {
+    flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 0.1rem;
+    min-height: 3rem; padding: 0.3rem 0.15rem; font-size: 0.7rem;
+  }
+  .nav a > span, .nav button > span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .nav button { margin-left: 0; }
+  .nav button .long { display: inline; }
+  .nav .bay { font-size: 1rem; }
+
+  /* open: an ink drawer, as short as the caption; dark so a phone at night does not glare */
+  .pin { padding: 40svh 0 0; }
+  .panel {
+    width: 100%; padding: 0 1.25rem calc(0.75rem + env(safe-area-inset-bottom)); line-height: 1.5;
+    background: rgb(24 22 21 / 0.94); border-radius: 12px 12px 0 0; box-shadow: 0 -12px 30px -20px rgb(0 0 0 / 0.6);
+  }
+  .panel::before { display: none; }
+  .fold {
+    position: static; display: flex; justify-content: center; gap: 0.6rem; width: calc(100% + 2.5rem);
+    margin: 0 -1.25rem 0.1rem; font-size: 0.78rem;
+  }
+  .fold span { width: 2.25rem; height: 4px; border-radius: 2px; background: rgb(243 238 230 / 0.35); }
+  .place .bay { font-size: 1.8rem; }
+  .panel h1 { font-size: clamp(1.7rem, 7.5vw, 2.3rem); }
+  .panel h2 { font-size: clamp(1.3rem, 5.8vw, 1.7rem); }
+  .panel p, .panel ul, .panel dl { margin-top: 0.5rem; }
+  .more[open] { max-height: 34svh; }
+  .step { margin-top: 0.6rem; }
+  /* folded: one line at the foot, the whole hangar to look at and turn */
+  .walk[data-folded] .pin { padding: 0 0.5rem calc(0.5rem + env(safe-area-inset-bottom)); }
+  .walk[data-folded] .panel { width: 100%; max-width: none; border-radius: 4px; box-shadow: none; }
+  .walk[data-folded] .fold { width: auto; margin: 0 0 0 0.4rem; }
+  .walk[data-folded] .fold span { width: 0.7rem; height: 0.7rem; border-radius: 0; background: linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat, linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat; }
+  .dock { top: calc(3.6rem + env(safe-area-inset-top)); bottom: auto; font-size: 0.78rem; max-width: calc(100vw - 1rem); white-space: normal; }
+  .review { display: none; }
+}

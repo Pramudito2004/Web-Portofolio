@@ -7,8 +7,10 @@ import { AIRCRAFT_Y } from "./layout";
 export const HOVER = 0.35; // gentle hover above the cart
 export const INDOORS = { z: 7, y: 2.6, pitch: 5, roll: 3 }; // limits while under the roof
 // Where the visitor may fly it in the Quadplane stop, as offsets from the hover point.
-export const SAFE = { x: [-0.5, 0.5], y: [0, 0.6], z: [-0.4, 0.4] };
-export const STEP = { move: 0.15, climb: 0.15, turn: 45 };
+export const SAFE = { x: [-0.65, 0.65], y: [0, 0.6], z: [-0.55, 0.55] };
+// One tap on the pilot pad. Holding a button flies on at HOLD speed until it is let go.
+export const STEP = { move: 0.25, climb: 0.15, turn: 30 };
+export const HOLD = { speed: 0.28, climb: 0.18, rate: 45 }; // m/s, m/s, degrees/s
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const smooth = (a, b, v) => {
@@ -111,4 +113,37 @@ export function steer(s, target, yaw, dt) {
     s.pos[i] += s.vel[i] * dt;
   }
   return s;
+}
+
+/**
+ * Heading of a hovering aircraft towards `target` (degrees): the turn rate builds up and dies
+ * away instead of starting and stopping at once, and never passes 60°/s or swings past the heading.
+ * `s` = { yaw, yawRate }. Returns the bank (degrees, roll convention above) that goes with the turn.
+ */
+export function turn(s, target, dt) {
+  // RESPONSE = 4 x GAIN: critically damped, so it eases into the new heading and stops without swinging past.
+  const MAX_RATE = 60, GAIN = 1.6, RESPONSE = 6.4;
+  const wantRate = clamp((target - s.yaw) * GAIN, -MAX_RATE, MAX_RATE);
+  s.yawRate += (wantRate - s.yawRate) * (1 - Math.exp(-dt * RESPONSE));
+  s.yaw += s.yawRate * dt;
+  if (Math.abs(target - s.yaw) < 0.3 && Math.abs(s.yawRate) < 1) { // too small to see: settle on it
+    s.yaw = target;
+    s.yawRate = 0;
+  }
+  // turning left (yaw rate > 0) dips the left wing: a negative roll
+  return clamp(-s.yawRate * 0.05, -INDOORS.roll, INDOORS.roll);
+}
+
+/** Nose up a little while climbing, down while descending (degrees), from the vertical speed in m/s. */
+export const climbPitch = (vy) => clamp(vy * 8, -2.5, 2.5);
+
+// Order the parts come off when the aircraft is taken apart: covers first, rotors last.
+// They go back on in the reverse order.
+export const STRIP = ["Hatches", "Avionics", "Wing", "Aileron_L", "Aileron_R", "Tail", "Ruddervator_L", "Ruddervator_R",
+  "Boom_L", "Boom_R", "Tilt_L", "Tilt_R", "Rotor_FL", "Rotor_FR", "Rotor_RL", "Rotor_RR"];
+
+/** How far part number `i` of `n` is off (0..1) when the whole job is `k` done (0..1). */
+export function stripped(k, i, n, span = 0.42) {
+  const start = n > 1 ? (i * (1 - span)) / (n - 1) : 0;
+  return smooth(0, 1, (k - start) / span);
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AIRCRAFT_BOX, CLEAR, ROOM, STOPS, ease, locate, mixPose, stopPose, walkPose } from "./layout";
+import { AIRCRAFT_BOX, CLEAR, ROAM, ROOM, STOPS, ease, locate, mixPose, orbitPose, roamPose, stopPose, walkPose } from "./layout";
 
 const SCREENS = { phone: 390 / 844, smallPhone: 360 / 640, tablet: 768 / 1024, square: 1.05, laptop: 1440 / 900, desktop: 1920 / 1080, ultrawide: 3440 / 1440 };
 
@@ -70,6 +70,49 @@ describe("travel around the aircraft", () => {
       const { pos } = walkPose({ index: 1, local: 1, travel: k }, 1.78);
       expect(Math.hypot(...pos.map((v, i) => v - last[i]))).toBeLessThan(0.2);
       last = pos;
+    }
+  });
+});
+
+describe("orbiting by hand", () => {
+  const turns = Array.from({ length: 73 }, (_, i) => (i / 72) * Math.PI * 2);
+  const looksAt = (pose, at) => {
+    const d = at.map((v, i) => v - pose.pos[i]);
+    const yaw = Math.atan2(-d[0], -d[2]);
+    expect(Math.abs(Math.atan2(Math.sin(yaw - pose.yaw), Math.cos(yaw - pose.yaw)))).toBeLessThan(1e-9);
+  };
+
+  it.each([1.78, 0.5])("goes all the way round the aircraft inside the room (aspect %s)", (aspect) => {
+    for (const id of ["aircraft", "quadplane"]) {
+      const base = stopPose(STOPS.find((s) => s.id === id), aspect);
+      for (const turn of turns) {
+        for (const tilt of [-0.5, 0, 0.9]) {
+          const p = orbitPose(base, { turn, tilt, zoom: 1 });
+          expect(inside(p.pos)).toBe(true);
+          expect(Math.hypot(p.pos[0] - CLEAR.x, p.pos[2] - CLEAR.z)).toBeGreaterThanOrEqual(CLEAR.radius - 1e-9);
+          looksAt(p, base.at);
+        }
+      }
+    }
+  });
+
+  it("changes nothing without a turn, and a whole turn comes back to the start", () => {
+    const base = stopPose(STOPS[1], 1.78);
+    const still = orbitPose(base, { turn: 0, tilt: 0, zoom: 1 });
+    const round = orbitPose(base, { turn: Math.PI * 2, tilt: 0, zoom: 1 });
+    still.pos.forEach((v, i) => expect(v).toBeCloseTo(base.pos[i], 9));
+    round.pos.forEach((v, i) => expect(v).toBeCloseTo(base.pos[i], 9));
+  });
+
+  it("free roam stays in the room at any angle and zoom", () => {
+    const from = stopPose(STOPS.at(-1), 1.78);
+    for (const turn of turns) {
+      for (const zoom of [0.45, 1, 1.7]) {
+        const p = roamPose(from, { turn, tilt: 0.3, zoom });
+        expect(inside(p.pos)).toBe(true);
+        looksAt(p, ROAM.at);
+        expect(p.shift).toEqual([0, 0]);
+      }
     }
   });
 });

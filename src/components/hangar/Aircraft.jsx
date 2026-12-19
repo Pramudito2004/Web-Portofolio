@@ -4,10 +4,10 @@ import { useGLTF } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef, useState } from "react";
 import { AdditiveBlending, CanvasTexture, CircleGeometry, Color, Mesh, MeshBasicMaterial, Object3D, Quaternion, SRGBColorSpace, Sprite, SpriteMaterial, Vector3 } from "three";
-import { HOVER, drift, inside, smooth, steer, takeoff } from "./flight";
+import { HOVER, STRIP, climbPitch, drift, inside, smooth, steer, stripped, takeoff, turn } from "./flight";
 import { AIRCRAFT_Y, STOPS } from "./layout";
 import { again } from "./pace";
-import { useHangar, walk } from "./store";
+import { craft, useHangar, walk } from "./store";
 
 const MODEL = "/models/quadplane.glb";
 const LAST = STOPS.length - 1;
@@ -51,8 +51,17 @@ export default function Aircraft() {
   const lamp = useRef(null);
   const [target] = useState(() => new Object3D());
   const rig = useRef(null);
-  const now = useRef({ rpmF: 0, rpmR: 0, lift: 0, tilt: 0, apart: 0, t: 0, check: -1, checked: false, yaw: 0, pitch: 0, roll: 0, pos: [0, 0, 0], vel: [0, 0, 0], angles: [0, 0, 0, 0] });
+  const now = useRef({ rpmF: 0, rpmR: 0, lift: 0, tilt: 0, apart: 0, t: 0, check: -1, checked: false, yaw: 0, yawRate: 0, bank: 0, pitch: 0, roll: 0, pos: [0, 0, 0], vel: [0, 0, 0], angles: [0, 0, 0, 0] });
   const invalidate = useThree((s) => s.invalidate);
+  // Low quality (phones that struggle, or little memory): a smaller, cheaper shadow.
+  const low = useHangar((s) => s.quality === "low");
+
+  // Development only: lets the check scripts in assets-src/tools read the flight state.
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production") return;
+    window.__aircraft = () => ({ ...now.current, pos: [...now.current.pos], vel: [...now.current.vel], at: group.current?.position.toArray() });
+    return () => { delete window.__aircraft; };
+  }, []);
 
   useEffect(() => {
     const parts = {}, surfaces = {}, rotors = [], lights = [], materials = [], added = [];
@@ -115,14 +124,17 @@ export default function Aircraft() {
     s.t += dt;
     const want = useHangar.getState();
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const final = walk.index === LAST && !walk.jump;
+    const final = walk.index === LAST && !walk.jump && !want.roam;
     const atQuad = walk.index === QUAD && walk.travel === 0 && !walk.jump;
 
     // Hover in the Aircraft and Quadplane stops: it rises as the visitor arrives at the Quadplane
     // stop and lands when they leave, or when they take it apart.
     let air = 0;
-    if (!calm && !walk.jump && !want.apart) {
-      if (walk.index === QUAD - 1) air = smooth(0.15, 0.85, walk.travel);
+    // It flies only in one piece: after "Put it back" the parts go home first.
+    // With reduced motion it waits on its cart until the visitor flies it from the pad.
+    if (!walk.jump && !want.apart && s.apart < 0.001) {
+      if (calm) air = want.flying && walk.index === QUAD ? 1 : 0;
+      else if (walk.index === QUAD - 1) air = smooth(0.15, 0.85, walk.travel);
       else if (walk.index === QUAD) air = 1 - smooth(0.1, 0.7, walk.travel);
     }
     // Rotors first, then lift; on the way down it lands first, then they stop.
@@ -146,18 +158,25 @@ export default function Aircraft() {
       // The visitor's moves, kept inside the safe box, only while it hovers in its own stop.
       // Away from its stop it goes home, finishing any turn on the nearest whole circle.
       const p = atQuad && s.lift > 0.95 ? inside(want.pilot) : { x: 0, y: 0, z: 0, yaw: Math.round(s.yaw / 360) * 360 };
-      s.yaw = approach(s.yaw, p.yaw, 60, dt);
+      // The turn builds up and dies away, and the aircraft banks into it; climbing lifts the nose a little.
+      const bank = turn(s, p.yaw, dt);
+      s.bank = follow(s.bank, bank * s.lift, 4, dt);
       steer(s, [p.x, p.y, p.z], s.yaw * DEG, dt);
       x = s.pos[0];
       y = AIRCRAFT_Y + (HOVER + s.pos[1]) * s.lift;
       z = s.pos[2];
-      pitch = s.pitch;
-      roll = s.roll;
+      pitch = clamp(s.pitch + climbPitch(s.vel[1]) * s.lift, -6, 6);
+      roll = clamp(s.roll + s.bank, -4, 4);
       yaw = s.yaw;
       tilt = s.tilt = follow(s.tilt, want.tilt, 6, dt);
       rpmF = rpmR = rpmHover;
-      wander = smooth(0.3, 1, s.lift);
+      wander = calm ? 0 : smooth(0.3, 1, s.lift);
     }
+    craft.yaw = s.yaw;
+    craft.yawRate = s.yawRate;
+    craft.pos = s.pos;
+    craft.vel = s.vel;
+    craft.flown = !final && atQuad && s.lift > 0.95;
     s.rpmF = rpmF;
     s.rpmR = rpmR;
     if (wander > 0) {
@@ -176,15 +195,18 @@ export default function Aircraft() {
     lamp.current.position.set(x, 0, z);
 
     // Taking it apart: only once it stands on its cart.
+    // Part by part, covers first; putting it back runs the same steps backwards.
     const apart = want.apart && !final && s.lift < 0.01 ? 1 : 0;
-    s.apart = follow(s.apart, apart, 5, dt);
-    for (const name in r.parts) {
+    s.apart = approach(s.apart, apart, 1 / 1.6, dt);
+    STRIP.forEach((name, i) => {
       const { node, home } = r.parts[name];
       const [ax, ay, az] = APART[name];
-      node.position.set(home.x + ax * s.apart, home.y + ay * s.apart, home.z + az * s.apart);
-    }
+      const k = stripped(s.apart, i, STRIP.length);
+      node.position.set(home.x + ax * k, home.y + ay * k, home.z + az * k);
+    });
     // The covers' baked shade would stay painted on the wing and body: let it go as they lift off.
-    for (const m of r.materials) m.material.setValues({ aoMapIntensity: m.base * (1 - 0.9 * s.apart) });
+    const bare = stripped(s.apart, 0, STRIP.length);
+    for (const m of r.materials) m.material.setValues({ aoMapIntensity: m.base * (1 - 0.9 * bare) });
     r.parts.Tilt_L.node.rotation.x = r.parts.Tilt_R.node.rotation.x = (tilt * Math.PI) / 2;
 
     // Rotors: blades at low speed, a blur disc at high speed.
@@ -228,7 +250,7 @@ export default function Aircraft() {
     r.lights.forEach((l) => l.sprite.material.setValues({ opacity: !on ? 0 : l.name === "Strobe" ? flash : 0.9 }));
 
     const moving = on || s.check >= 0 || Math.abs(apart - s.apart) > 0.001 || Math.abs(want.tilt - s.tilt) > 0.001
-      || Math.abs(s.lift - air) > 0.001 || Math.abs(s.vel[0]) + Math.abs(s.vel[1]) + Math.abs(s.vel[2]) > 0.0005;
+      || Math.abs(s.lift - air) > 0.001 || Math.abs(s.yawRate) > 0.01 || Math.abs(s.bank) > 0.01 || Math.abs(s.vel[0]) + Math.abs(s.vel[1]) + Math.abs(s.vel[2]) > 0.0005;
     if (moving) again(invalidate);
   });
 
@@ -240,8 +262,9 @@ export default function Aircraft() {
       {/* The room's light is baked. This lamp follows the aircraft and only gives it an edge and a shadow. */}
       <group ref={lamp}>
         <directionalLight
+          key={low ? "low" : "high"}
           position={[0.9, 7, 1.6]} intensity={1.2} color="#ffdcb4" castShadow target={target}
-          shadow-mapSize={[512, 512]} shadow-radius={4} shadow-blurSamples={12} shadow-bias={-0.0005}
+          shadow-mapSize={low ? [256, 256] : [512, 512]} shadow-radius={low ? 3 : 4} shadow-blurSamples={low ? 6 : 12} shadow-bias={-0.0005}
           shadow-camera-left={-2.1} shadow-camera-right={2.1} shadow-camera-top={2.1} shadow-camera-bottom={-2.1} shadow-camera-near={2} shadow-camera-far={12}
         />
         {/* warm edge from the low sun, as in the baked room (build_hangar.py: elevation 22°, azimuth 28°) */}

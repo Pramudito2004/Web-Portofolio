@@ -14,6 +14,7 @@ export const AIRCRAFT_BOX = { min: [-1.18, 0, -1.34], max: [1.18, 1.1, 0.73] };
 //   size      width and height to keep in view beside the text (wide screens)
 //   tall      the same, above the text (portrait screens)
 //   fov       lens for wide screens, when the default is too narrow
+//   tallFov   the same for portrait screens, where the camera cannot back away far enough
 //   max       longest camera distance allowed, so it never backs into the aircraft
 export const STOPS = [
   { id: "aircraft", zone: "aircraft", at: [0, 0.88, -0.1], from: [0.62, 0.24, 0.75], size: [2.45, 1.3], tall: [2.1, 1.2], max: 5.4 },
@@ -26,7 +27,7 @@ export const STOPS = [
   { id: "toolbox", zone: "logbook", at: [1.3, 1.55, -6.4], from: [-0.08, 0.06, 1], size: [2.3, 1.5], tall: [2.0, 1.4], max: 4.4 },
   { id: "wall", zone: "wall", at: [5.9, 1.6, -4.2], from: [-1, 0.03, 0.06], size: [2.1, 1.5], tall: [2.1, 1.4], max: 4.6 },
   { id: "photos", zone: "wall", at: [5.9, 1.65, -0.85], to: [5.9, 1.65, 1.05], from: [-1, 0.02, 0], size: [2.3, 1.6], tall: [1.5, 1.5], max: 3.9 },
-  { id: "contact", zone: "contact", at: [0, 1.15, 0.2], to: [0, 1.75, 0.2], from: [0.1, 0.17, -0.97], size: [2.9, 1.7], tall: [2.4, 1.6], max: 5.4 },
+  { id: "contact", zone: "contact", at: [-0.3, 1.15, 0.2], to: [-0.3, 1.75, 0.2], from: [0.1, 0.17, -0.97], size: [3.1, 1.8], tall: [3.1, 1.8], tallFov: 64, max: 5.4 }, // wide enough for the wings, which stand nearer the camera than `at`; a little towards the departures board
 ];
 
 export const ZONES = [
@@ -40,8 +41,13 @@ export const ZONES = [
 // Must match the `min-aspect-ratio` query in hangar.module.css.
 export const isWide = (aspect) => aspect >= 1.05;
 
-const FRAME_WIDE = { fov: 40, w: 0.52, h: 0.76, x: 0.44, y: 0 };
+// Wide screens: the subject keeps to the right of the text, with a margin all round so nothing is cut.
+const FRAME_WIDE = { fov: 40, w: 0.5, h: 0.72, x: 0.44, y: 0 };
+// Wide, text folded away: the same size, in the middle of the view.
+const FRAME_WIDE_FOLDED = { fov: 40, w: 0.5, h: 0.72, x: 0, y: -0.03 };
 const FRAME_TALL = { fov: 50, w: 0.94, h: 0.37, x: 0, y: 0.42 };
+// Portrait with the text sheet folded down to its heading: the subject gets most of the screen.
+const FRAME_TALL_FOLDED = { fov: 50, w: 0.9, h: 0.56, x: 0, y: 0.2 };
 const MARGIN = 0.45;
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -65,12 +71,12 @@ function around(a, b) {
   return { x: ox * (CLEAR.radius - gap), z: oz * (CLEAR.radius - gap), at: t };
 }
 
-/** Camera pose for one stop. `local` runs 0..1 while the visitor is at the stop. */
-export function stopPose(stop, aspect, local = 0) {
+/** Camera pose for one stop. `local` runs 0..1 while the visitor is at the stop; `folded`: the text is folded away. */
+export function stopPose(stop, aspect, local = 0, folded = false) {
   const wide = isWide(aspect);
-  const frame = wide ? FRAME_WIDE : FRAME_TALL;
+  const frame = wide ? (folded ? FRAME_WIDE_FOLDED : FRAME_WIDE) : folded ? FRAME_TALL_FOLDED : FRAME_TALL;
   const [w, h] = wide ? stop.size : stop.tall;
-  const fov = (wide && stop.fov) || frame.fov;
+  const fov = (wide ? stop.fov : stop.tallFov) || frame.fov;
   const half = Math.tan((fov * Math.PI) / 360);
   const distance = Math.min(
     Math.max(h / (2 * half * frame.h), w / (2 * half * aspect * frame.w)),
@@ -86,6 +92,7 @@ export function stopPose(stop, aspect, local = 0) {
   const d = at.map((v, i) => v - pos[i]);
   return {
     pos,
+    at,
     yaw: Math.atan2(-d[0], -d[2]),
     pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])),
     fov,
@@ -109,6 +116,7 @@ export function mixPose(a, b, k, lift = 0) {
   }
   return {
     pos,
+    at: a.at && b.at ? a.at.map((v, i) => mix(v, b.at[i], k)) : b.at ?? a.at,
     yaw: a.yaw + turn * k,
     pitch: mix(a.pitch, b.pitch, k),
     fov: mix(a.fov, b.fov, k),
@@ -117,11 +125,11 @@ export function mixPose(a, b, k, lift = 0) {
 }
 
 /** Pose along the walk. `walk` = { index, local, travel }, see locate(). */
-export function walkPose({ index, local, travel }, aspect) {
-  if (travel === 0) return stopPose(STOPS[index], aspect, local);
+export function walkPose({ index, local, travel }, aspect, folded = false) {
+  if (travel === 0) return stopPose(STOPS[index], aspect, local, folded);
   return mixPose(
-    stopPose(STOPS[index], aspect, 1),
-    stopPose(STOPS[index + 1], aspect, 0),
+    stopPose(STOPS[index], aspect, 1, folded),
+    stopPose(STOPS[index + 1], aspect, 0, folded),
     ease(travel),
   );
 }
@@ -143,4 +151,55 @@ export function locate(scroll, viewport, sections) {
     if (scroll < next) return { index: i, local: 1, travel: (scroll - end) / (next - end) };
   }
   return { index: 0, local: 0, travel: 0 };
+}
+
+// Orbiting by hand: the stops that allow it, and the free roam over the whole hangar.
+export const ORBIT = { zones: ["aircraft"], tilt: [-0.12, 1.05], radius: [2.3, 5.2] };
+export const ROAM = { at: [0, 1.25, 0.1], radius: [2.4, 5.4], fov: 52 };
+
+/** Look direction for a camera at `pos` looking at `at`. */
+function aim(pos, at) {
+  const d = at.map((v, i) => v - pos[i]);
+  return { yaw: Math.atan2(-d[0], -d[2]), pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])) };
+}
+
+/** Keeps a camera inside the room and clear of the aircraft, in plan. */
+export function keepInside(pos) {
+  const out = [
+    clamp(pos[0], -ROOM.x + MARGIN, ROOM.x - MARGIN),
+    clamp(pos[1], 0.5, ROOM.eave - MARGIN),
+    clamp(pos[2], ROOM.back + MARGIN, ROOM.front - MARGIN),
+  ];
+  const dx = out[0] - CLEAR.x, dz = out[2] - CLEAR.z, gap = Math.hypot(dx, dz);
+  if (gap < CLEAR.radius) {
+    const k = gap > 1e-6 ? CLEAR.radius / gap : 0;
+    out[0] = k ? CLEAR.x + dx * k : CLEAR.x + CLEAR.radius;
+    out[2] = CLEAR.z + dz * k;
+  }
+  return out;
+}
+
+/**
+ * Swing a pose round its subject: `turn` round the vertical (radians, any amount), `tilt` over it,
+ * `zoom` as a factor on the distance. The camera stays inside the room and keeps looking at `at`.
+ */
+export function orbitPose(pose, { turn = 0, tilt = 0, zoom = 1 }, limits = ORBIT) {
+  const at = pose.at;
+  const d = pose.pos.map((v, i) => v - at[i]);
+  const flat = Math.hypot(d[0], d[2]);
+  const radius = clamp(Math.hypot(...d) * zoom, ...limits.radius);
+  const heading = Math.atan2(d[0], d[2]) + turn;
+  const rise = clamp(Math.atan2(d[1], flat) + tilt, ...ORBIT.tilt);
+  const pos = keepInside([
+    at[0] + radius * Math.cos(rise) * Math.sin(heading),
+    at[1] + radius * Math.sin(rise),
+    at[2] + radius * Math.cos(rise) * Math.cos(heading),
+  ]);
+  return { ...pose, pos, ...aim(pos, at) };
+}
+
+/** The free-roam pose: round the middle of the hangar, text out of the way. */
+export function roamPose(from, view) {
+  const base = { pos: from.pos, at: ROAM.at, fov: ROAM.fov, shift: [0, 0] };
+  return orbitPose(base, view, ROAM);
 }

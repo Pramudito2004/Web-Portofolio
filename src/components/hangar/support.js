@@ -23,12 +23,14 @@ function webgl() {
 
 /**
  * "3d", or "lite" with the reason. Asked for with ?lite, no WebGL, or no AVIF.
- * `low` starts the 3D in low quality on devices that report little memory.
+ * `low` starts the 3D in low quality on devices that report little memory: 2 GB or less,
+ * or a touch screen with 4 GB or less (a mid-range phone).
  */
 export async function support() {
   if (new URLSearchParams(window.location.search).has("lite")) return { mode: "lite", why: "asked" };
   if (!webgl()) return { mode: "lite", why: "webgl" };
   if (!(await avif())) return { mode: "lite", why: "avif" };
   const memory = navigator.deviceMemory;
-  return { mode: "3d", low: typeof memory === "number" && memory <= 2 };
+  const touch = window.matchMedia("(pointer: coarse)").matches;
+  return { mode: "3d", low: typeof memory === "number" && (memory <= 2 || (touch && memory <= 4)) };
 }
