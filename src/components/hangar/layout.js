@@ -162,6 +162,10 @@ export function walkPose({ index, local, travel }, aspect, sheet = "open", apart
   );
 }
 
+// A jump to a stop can end a pixel short of it: phones round the scroll position. That pixel counts as arrived;
+// else the aircraft would not answer its controls there.
+const NEAR = 2;
+
 /**
  * Turn a scroll position into a place on the walk. Each section holds the camera
  * while it is pinned; the camera travels during the one screen between sections.
@@ -176,9 +180,31 @@ export function locate(scroll, viewport, sections) {
       return { index: i, local, travel: 0 };
     }
     const next = sections[i + 1].top;
-    if (scroll < next) return { index: i, local: 1, travel: (scroll - end) / (next - end) };
+    if (scroll < next - NEAR) return { index: i, local: 1, travel: (scroll - end) / (next - end) };
   }
   return { index: 0, local: 0, travel: 0 };
+}
+
+/**
+ * The stop the visitor is at, for a place `at` on the walk (index + travel) and the stop they were at. It changes
+ * past 60% of the way to the next one and back below 40%: a finger resting near the middle flips nothing.
+ */
+export function latch(at, was) {
+  const stop = Math.round(at);
+  return Math.abs(stop - was) === 1 && Math.abs(at - was) < 0.6 ? was : stop;
+}
+
+/**
+ * Where the page rests in stop `index`: `y` itself if it lies there, else the nearest edge, a few pixels inside,
+ * so neither rounding nor a stray pixel puts it back on the way to a neighbour. The last stop rests
+ * at its start, before the takeoff.
+ */
+const INSET = 4;
+export function resting(y, index, viewport, sections) {
+  const { top, height } = sections[index];
+  const lo = index ? top + INSET : top;
+  const hi = index === sections.length - 1 ? lo : Math.max(lo, top + height - viewport - INSET);
+  return clamp(y, lo, hi);
 }
 
 // Orbiting by hand: the stops that allow it, and the free roam over the whole hangar.

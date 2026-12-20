@@ -5,19 +5,25 @@ import "lenis/dist/lenis.css";
 import { useProgress } from "@react-three/drei";
 import dynamic from "next/dynamic";
 import { Component, useEffect, useRef, useState } from "react";
-import { STOPS, ZONES, locate } from "./layout";
+import { setPage } from "./helm";
+import { STOPS, ZONES, latch, locate, resting } from "./layout";
 import { craft, look, meter, useHangar, walk } from "./store";
 import { applyNight, savedNight } from "./night";
+import { calm } from "./calm";
 import { support } from "./support";
+import SpeedTest from "./SpeedTest";
 import css from "./hangar.module.css";
 
 const Scene = dynamic(() => import("./Scene"), { ssr: false });
 const PHOTOS_FROM = STOPS.findIndex((s) => s.id === "toolbox");
 const LAST = STOPS.length - 1;
-const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const GLIDE = 18; // how quickly the camera closes in on the finger: two thirds of the way in 60 ms
+const ARRIVE = 4; // px: a link ends this far inside its stop, clear of the way to its neighbour
 const move = () => window.dispatchEvent(new Event("hangar:move"));
 
 let lenis = null;
+let bound = { index: -1, until: 0 }; // the stop a hop by link is on its way to
+let pin = null; // where the visitor's finger put the page to rest (helm.js), while a phone's own momentum may still carry it off
 const SLOW_LOAD = 20000; // ms before the loading screen offers the light version
 
 const lite = (why) => {
@@ -93,6 +99,11 @@ const scrollTo = (target, duration) => {
   if (lenis) lenis.scrollTo(top, { duration, force: true });
   else window.scrollTo({ top, behavior: "instant" });
 };
+/** The same at once, without travelling. Not through Lenis: it skips a jump to where it believes the page already is. */
+const cutTo = (top) => {
+  window.scrollTo({ top, behavior: "instant" });
+  lenis?.reset();
+};
 const pageEnd = () => lenis?.limit ?? document.documentElement.scrollHeight - window.innerHeight;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -139,10 +150,11 @@ export function go(id, keepTour = false) {
   useHangar.setState({ plan: false, roam: false });
   const far = Math.abs(index - walk.index) > 1;
   if (far && walk.pose && !calm()) walk.jump = { pose: walk.pose, since: performance.now() };
-  const top = topOf(el);
+  const top = index ? topOf(el) + ARRIVE : 0;
+  pin = null;
+  bound = { index, until: performance.now() + 1500 };
   if (lenis && !far) lenis.scrollTo(top, { duration: 1.4 });
-  else if (lenis) lenis.scrollTo(top, { immediate: true, force: true });
-  else window.scrollTo({ top, behavior: "instant" });
+  else cutTo(top);
   move();
 }
 
@@ -156,11 +168,13 @@ export default function HangarStage() {
   const turned = useHangar((s) => s.turned);
   const dragged = useHangar((s) => s.dragged);
   const night = useHangar((s) => s.night);
+  const probe = useHangar((s) => s.probe);
   const stats = useRef(null);
 
   // Night mode: the saved choice on arrival, then the page's colours follow the store (night.js).
   useEffect(() => {
     if (savedNight()) useHangar.setState({ night: true });
+    if (new URLSearchParams(window.location.search).has("fps")) useHangar.setState({ probe: true });
     return useHangar.subscribe((s, was) => { if (s.night !== was.night) applyNight(s.night); });
   }, []);
 
@@ -226,8 +240,9 @@ export default function HangarStage() {
       shown = i;
     };
 
-    const update = () => {
-      const place = locate(window.scrollY, vh, boxes);
+    const stand = (y, force = false) => {
+      const place = locate(y, vh, boxes);
+      if (walk.held.size && !force) return place; // the visitor has the helm (helm.js)
       if (still) {
         // Reduced motion: cut from stop to stop, no travelling and no takeoff.
         place.index = Math.min(STOPS.length - 1, place.index + Math.round(place.travel));
@@ -236,11 +251,7 @@ export default function HangarStage() {
       }
       Object.assign(walk, place);
       const { stop: was, wallSeen, apart, view, focus } = useHangar.getState();
-      // Which stop the visitor is at changes past 60% of the way to the next one, and back below 40%:
-      // a finger resting near the middle no longer flips the caption, the menu and the aircraft to and fro.
-      const at = place.index + place.travel;
-      let stop = Math.round(at);
-      if (Math.abs(stop - was) === 1 && Math.abs(at - was) < 0.6) stop = was;
+      const stop = latch(place.index + place.travel, was);
       show(stop);
       if (stop !== was || (stop >= PHOTOS_FROM && !wallSeen)) {
         // Leaving the Quadplane stop puts a taken-apart aircraft back together, part by part,
@@ -256,6 +267,71 @@ export default function HangarStage() {
         if (stop !== was) sections[was]?.querySelectorAll("details[data-more]").forEach((d) => { d.open = false; });
       }
       move();
+      return place;
+    };
+
+    // Lenis smooths the wheel. A finger scrolls the page itself, and its positions arrive in uneven steps;
+    // so the camera glides after them, a few hundredths of a second behind, on every animation frame.
+    let seen = window.scrollY, chase = 0, then = 0;
+    const glide = (t) => {
+      const to = window.scrollY;
+      seen += (to - seen) * (1 - Math.exp((-GLIDE * Math.min(50, Math.max(0, t - then))) / 1000));
+      then = t;
+      if (Math.abs(to - seen) < 0.5) seen = to;
+      chase = seen === to ? 0 : requestAnimationFrame(glide);
+      stand(seen);
+    };
+    // The visitor takes the helm: everything that still moves the page stops, and a page left partway comes to
+    // rest in stop `id`, or the one it was hopping to, or the one whose caption shows. The scroll is there at
+    // once and the camera glides in from where it was, so the two have nothing left to pull at each other with.
+    const rest = (id) => {
+      const hop = performance.now() < bound.until && STOPS[bound.index].zone === "aircraft" ? bound.index : -1;
+      stopTour();
+      lenis?.reset();
+      bound.until = 0;
+      cancelAnimationFrame(chase);
+      chase = 0;
+      clearTimeout(settle);
+      const { stop, roam } = useHangar.getState();
+      if (roam) return;
+      const index = id ? STOPS.findIndex((s) => s.id === id) : hop >= 0 ? hop : stop;
+      const y = resting(window.scrollY, index, vh, boxes);
+      pin = { y, tries: 3, until: performance.now() + 400 };
+      setTimeout(resume, 420);
+      if (walk.index === index && walk.travel === 0 && Math.abs(y - window.scrollY) < 1) return;
+      if (walk.pose && !still && !walk.jump) walk.jump = { pose: walk.pose, since: performance.now(), seconds: 0.9, lift: 0, near: true };
+      cutTo(y);
+      seen = y;
+      stand(y, true);
+    };
+    const resume = () => { if (!walk.held.size && Math.abs(window.scrollY - seen) > 1) update(); };
+    setPage({ settle: rest, resume });
+    const free = (e) => { // the visitor scrolls on
+      if (walk.held.size) return;
+      pin = null;
+      if (e.type === "wheel") bound.until = 0;
+    };
+
+    const update = () => {
+      if (pin && (walk.held.size || performance.now() < pin.until)) {
+        if (Math.abs(window.scrollY - pin.y) > 2 && pin.tries-- > 0) cutTo(pin.y);
+        return;
+      }
+      pin = null;
+      const to = window.scrollY;
+      let place;
+      if (still || walk.jump || lenis?.isScrolling === "smooth" || Math.abs(to - seen) > vh) {
+        cancelAnimationFrame(chase);
+        chase = 0;
+        seen = to;
+        place = stand(to);
+      } else {
+        if (!chase) {
+          then = performance.now();
+          chase = requestAnimationFrame(glide);
+        }
+        place = locate(to, vh, boxes);
+      }
       // The takeoff never strands the visitor halfway: once the scrolling stops, it finishes the way it was going.
       const y = window.scrollY;
       const way = Math.sign(y - lastY) || way0;
@@ -274,7 +350,8 @@ export default function HangarStage() {
     const measure = () => {
       vh = probe.offsetHeight || window.innerHeight;
       boxes = sections.map((el) => ({ top: el.offsetTop, height: el.offsetHeight }));
-      update();
+      seen = window.scrollY;
+      stand(seen);
     };
 
     const sizes = new ResizeObserver(measure);
@@ -286,6 +363,9 @@ export default function HangarStage() {
     // Arriving with a stop in the address (the /details page links back to its stop): go straight there.
     const arrival = window.location.hash.slice(1);
     if (STOPS.some((s) => s.id === arrival)) requestAnimationFrame(() => go(arrival));
+
+    window.addEventListener("wheel", free, { passive: true });
+    window.addEventListener("touchmove", free, { passive: true });
 
     const links = (e) => {
       const id = e.target.closest?.('a[href^="#"]')?.hash.slice(1);
@@ -305,7 +385,11 @@ export default function HangarStage() {
     // Lenis gives way to a finger or the wheel by itself, but not to the keyboard: a key that scrolls
     // during a smooth jump (Next, a menu link) stops that jump first, so the two never pull apart.
     const SCROLL_KEYS = ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "];
-    const keys = (e) => { if (SCROLL_KEYS.includes(e.key) && lenis?.isScrolling === "smooth") lenis.reset(); };
+    const keys = (e) => {
+      if (!SCROLL_KEYS.includes(e.key)) return;
+      pin = null;
+      if (lenis?.isScrolling === "smooth") lenis.reset();
+    };
     window.addEventListener("keydown", keys);
     const escape = (e) => { if (e.key === "Escape" && useHangar.getState().roam) setRoam(false); };
     window.addEventListener("keydown", escape);
@@ -313,18 +397,28 @@ export default function HangarStage() {
     // Each caption's lines come in one after another as its stop becomes the current one (CSS).
     document.querySelector(`.${css.walk}`)?.setAttribute("data-reveal", "");
 
+    // Counts the frames really drawn just now; a resting canvas draws none.
+    let drawn = meter.drawn, counted = performance.now();
     const timer = setInterval(() => {
-      if (stats.current) stats.current.textContent = `${meter.fps || "–"} fps · ${meter.calls} draw calls · ${Math.round(meter.triangles / 1000)}k triangles · ${useHangar.getState().quality}`;
-    }, 400);
+      const t = performance.now(), fps = Math.round((1000 * (meter.drawn - drawn)) / (t - counted));
+      drawn = meter.drawn;
+      counted = t;
+      if (stats.current) stats.current.textContent = `${fps ? `${fps} fps` : "resting"} · ${meter.calls} draw calls · ${Math.round(meter.triangles / 1000)}k triangles · ${useHangar.getState().quality}`;
+    }, 500);
     return () => {
       sizes.disconnect();
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", update);
       document.removeEventListener("click", links);
       for (const type of ["wheel", "touchstart", "keydown", "pointerdown"]) window.removeEventListener(type, interrupt);
+      window.removeEventListener("wheel", free);
+      window.removeEventListener("touchmove", free);
+      setPage(null);
+      walk.held.clear();
       window.removeEventListener("keydown", escape);
       window.removeEventListener("keydown", keys);
       probe.remove();
+      cancelAnimationFrame(chase);
       clearTimeout(settle);
       stopTour();
       clearInterval(timer);
@@ -339,6 +433,7 @@ export default function HangarStage() {
         {mode === "3d" && <Guard><Scene go={go} /></Guard>}
       </div>
       {mode === "3d" && <Loading />}
+      {mode === "3d" && probe && <SpeedTest tour={tour} stopTour={stopTour} go={go} />}
       <header className={css.bar}>
         <a className={css.mark} href="#aircraft">Muhammad Pramudito</a>
         <nav className={css.nav} aria-label="Hangar" ref={nav}>

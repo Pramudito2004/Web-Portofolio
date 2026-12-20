@@ -1,12 +1,13 @@
 "use client";
 
-import { useGLTF, useTexture } from "@react-three/drei";
+import { useGLTF } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
-import { useEffect, useMemo } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BufferAttribute, ShaderMaterial } from "three";
 import { light, propsMaterial } from "./light";
 import { prepareLightMaps } from "./room";
 import { useHangar } from "./store";
+import { picture, prepare, upload } from "./warm";
 
 // Scanned props (Poly Haven CC0, Sketchfab CC-BY: see Credits). Loaded after the building,
 // so the hangar shows first and the props follow a moment later.
@@ -17,11 +18,32 @@ const NIGHT = "/models/props-night.bin";
 
 export default function Props() {
   const { nodes } = useGLTF(MODEL, false, true);
-  const color = useTexture(COLOR, (t) => prepareLightMaps([t]));
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
   const invalidate = useThree((s) => s.invalidate);
-  const material = useMemo(() => new ShaderMaterial(propsMaterial(color)), [color]);
-  useEffect(() => () => material.dispose(), [material]);
-  useEffect(() => invalidate(), [invalidate]);
+  const [material, setMaterial] = useState(null);
+  const [shown, setShown] = useState(false);
+  const mesh = useRef(null);
+  // The loading screen has gone by the time these arrive, so they come in fully prepared or not yet.
+  useEffect(() => {
+    let alive = true, made = null, color = null;
+    picture(COLOR).then(async (t) => {
+      color = t;
+      prepareLightMaps([t]);
+      await upload(gl, [t]);
+      if (!alive) { t.dispose(); return; }
+      made = new ShaderMaterial(propsMaterial(t));
+      setMaterial(made);
+    }).catch((e) => console.warn("Hangar: props not loaded,", e?.message));
+    return () => { alive = false; made?.dispose(); color?.dispose(); };
+  }, [gl]);
+  useEffect(() => {
+    if (!material) return;
+    let alive = true;
+    prepare(gl, mesh.current, camera, scene).then(() => { if (alive) { setShown(true); invalidate(); } });
+    return () => { alive = false; };
+  }, [material, gl, scene, camera, invalidate]);
   const night = useHangar((s) => s.night);
   const geometry = nodes.Props.geometry;
   useEffect(() => {
@@ -41,5 +63,6 @@ export default function Props() {
     });
     return () => { alive = false; };
   }, [night, geometry, invalidate]);
-  return <mesh geometry={nodes.Props.geometry} material={material} position={nodes.Props.position} scale={nodes.Props.scale} />;
+  if (!material) return null;
+  return <mesh ref={mesh} visible={shown} geometry={nodes.Props.geometry} material={material} position={nodes.Props.position} scale={nodes.Props.scale} />;
 }

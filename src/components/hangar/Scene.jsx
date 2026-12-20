@@ -2,13 +2,16 @@
 
 import { Html, Line } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AgXToneMapping, Color, Vector3 } from "three";
 import Aircraft from "./Aircraft";
 import Hangar from "./Hangar";
 import Outside from "./Outside";
+import { FrameLog } from "./SpeedTest";
 import { ORBIT, SHEET_MODES, STOPS, ZONES, ease, isWide, mixPose, orbitPose, roamPose, stopPose, walkPose } from "./layout";
+import { letGo, take } from "./helm";
 import { light } from "./light";
+import { SHARP, frameTime, giveUp, goal, measureRefresh, pace, pacer } from "./pace";
 import { craft, look, meter, useHangar, walk } from "./store";
 
 const PLAN_AT = { at: [0, 0, 0.25], from: [0, 1, 0.0001] };
@@ -23,20 +26,22 @@ function planPose(aspect) {
   return { pos: [PLAN_AT.at[0], height, PLAN_AT.at[2]], yaw: 0, pitch: -Math.PI / 2, fov, shift: [0, 0] };
 }
 
-const SLOW = 45; // frames per second
 // Phones start with fewer pixels: their screens are dense and their graphics chips small.
 const coarse = () => window.matchMedia("(pointer: coarse)").matches;
 const DPR_MAX = () => (coarse() ? 1.5 : 1.75);
 const TAU = Math.PI * 2;
 const follow = (v, to, rate, dt) => v + (to - v) * (1 - Math.exp(-rate * dt));
 
-/** Can the visitor swing the camera round right now? In free roam, and while resting at an aircraft stop. */
-export const canOrbit = () => useHangar.getState().roam
-  || (!walk.jump && walk.travel === 0 && ORBIT.zones.includes(STOPS[walk.index].zone));
+/** May the visitor swing the camera round? In free roam, and at an aircraft stop: the one whose caption shows, wherever in it the scroll stopped. */
+const canOrbit = () => useHangar.getState().roam || ORBIT.zones.includes(STOPS[useHangar.getState().stop].zone);
+/** Does the view keep the visitor's angle? Until the page scrolls on, out of the aircraft stop. */
+const keepsTurn = () => useHangar.getState().roam || walk.held.has("view")
+  || (walk.travel === 0 && ORBIT.zones.includes(STOPS[walk.index].zone));
 
 /**
  * Drag to swing the camera round; in free roam the wheel and a pinch also zoom. On a touch screen
  * outside free roam only sideways drags turn the view, so an upward swipe still scrolls the page.
+ * From the moment a drag turns the view until it ends, the page keeps still (helm.js).
  */
 function Look() {
   const gl = useThree((s) => s.gl);
@@ -47,13 +52,18 @@ function Look() {
     let drag = null, pinch = 0;
     const wake = () => { invalidate(); window.dispatchEvent(new Event("hangar:move")); };
     const zoom = (k) => { look.zoom = Math.min(1.7, Math.max(0.45, look.zoom * k)); };
+    const drop = () => {
+      el.style.cursor = "";
+      drag = null;
+      letGo("view");
+    };
     const down = (e) => {
       if (!canOrbit() || (e.pointerType === "mouse" && e.button !== 0)) return;
       touches.set(e.pointerId, [e.clientX, e.clientY]);
       if (touches.size === 2) {
         const [a, b] = [...touches.values()];
         pinch = Math.hypot(a[0] - b[0], a[1] - b[1]);
-        drag = null;
+        drop();
         return;
       }
       drag = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, touch: e.pointerType === "touch" };
@@ -75,6 +85,7 @@ function Look() {
         // On a touch screen an upward swipe belongs to the page, unless it is free roam.
         if (drag.touch && !useHangar.getState().roam && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
         drag.on = true;
+        if (!useHangar.getState().roam) take("view");
         el.setPointerCapture?.(e.pointerId);
         el.style.cursor = "grabbing";
       }
@@ -88,10 +99,16 @@ function Look() {
     const up = (e) => {
       touches.delete(e.pointerId);
       if (touches.size < 2) pinch = 0;
-      if (drag && e.pointerId === drag.id) {
-        el.style.cursor = "";
-        drag = null;
-      }
+      if (drag && e.pointerId === drag.id) drop();
+    };
+    const away = () => { touches.clear(); pinch = 0; drop(); }; // another app or window: no pointerup comes
+    // Once a finger turns the view, Safari must not start scrolling with the same finger.
+    const keep = (e) => { if (drag?.on && e.cancelable) e.preventDefault(); };
+    // Nor may the wheel scroll the page under a view held by the mouse: stopped here, before Lenis hears of it.
+    const hush = (e) => {
+      if (!walk.held.size) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
     };
     const wheel = (e) => {
       if (!useHangar.getState().roam) return;
@@ -104,53 +121,80 @@ function Look() {
     window.addEventListener("pointermove", moved);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
+    window.addEventListener("blur", away);
+    el.addEventListener("touchmove", keep, { passive: false });
     el.addEventListener("wheel", wheel, { passive: false });
+    window.addEventListener("wheel", hush, { passive: false, capture: true });
     return () => {
       el.removeEventListener("pointerdown", down);
       window.removeEventListener("pointermove", moved);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
+      window.removeEventListener("blur", away);
+      el.removeEventListener("touchmove", keep);
       el.removeEventListener("wheel", wheel);
+      window.removeEventListener("wheel", hush, { capture: true });
+      letGo("view");
     };
   }, [gl, invalidate]);
   return null;
 }
 
+const WINDOW = 60; // frames in motion looked at together
+
 /**
- * Measures the real frame rate while the visitor is moving. The canvas sleeps when
- * nothing changes, so its own frame times cannot tell "idle" from "struggling".
- * Each poor second first takes away a quarter of the pixel ratio; at 1 it gives up the reflection.
+ * Evens out the frames (pace.js) and watches whether the device keeps up with them, hover included.
+ * Twice in a row too many late frames: something has to go, in the order of giveUp().
  */
-function SpeedWatch() {
-  const setDpr = useThree((s) => s.setDpr);
-  const dpr = useThree((s) => s.viewport.dpr);
-  const level = useRef(0);
-  useEffect(() => { level.current = dpr; }, [dpr]);
+function Pace() {
+  const set = useThree((s) => s.set);
+  const get = useThree((s) => s.get);
+  const run = useRef(null);
+  const watch = useRef({ last: 0, count: 0, time: 0, late: 0, bad: 0 });
+  const judging = useRef(false);
+  useLayoutEffect(() => {
+    const draw = get().invalidate;
+    run.current = pacer(() => draw());
+    set({ invalidate: run.current.ask });
+    measureRefresh();
+    const back = () => { if (!document.hidden) measureRefresh(true); }; // maybe on another screen, or saving power
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      document.removeEventListener("visibilitychange", back);
+      set({ invalidate: draw });
+    };
+  }, [get, set]);
+  const ready = useHangar((s) => s.ready.hangar && s.ready.aircraft);
   useEffect(() => {
-    let frame = 0, last = 0, until = 0, time = 0, count = 0, slow = 0;
-    const tick = (now) => {
-      if (last) { time += now - last; count += 1; }
-      last = now;
-      if (time > 500 && count > 2) {
-        meter.fps = Math.round((1000 * count) / time);
-        slow = meter.fps < SLOW ? slow + 1 : 0;
-        time = count = 0;
-        if (slow === 2) {
-          slow = 0;
-          if (level.current > 1) setDpr(Math.max(1, level.current - 0.25));
-          else if (useHangar.getState().quality === "high") useHangar.setState({ quality: "low" });
-        }
-      }
-      frame = now < until ? requestAnimationFrame(tick) : 0;
-      if (!frame) last = 0;
-    };
-    const moved = () => {
-      until = performance.now() + 250;
-      if (!frame) frame = requestAnimationFrame(tick);
-    };
-    window.addEventListener("hangar:move", moved);
-    return () => { window.removeEventListener("hangar:move", moved); cancelAnimationFrame(frame); };
-  }, [setDpr]);
+    if (!ready) return;
+    const again = setTimeout(() => { // loading kept the device too busy to tell
+      measureRefresh();
+      judging.current = true;
+    }, 4000);
+    return () => clearTimeout(again);
+  }, [ready]);
+  useFrame(() => {
+    const t = frameTime(), w = watch.current;
+    const before = meter.live;
+    meter.live = run.current.drew(t);
+    meter.drawn += 1;
+    const gap = t - w.last;
+    w.last = t;
+    if (!before || !meter.live || !judging.current) return;
+    w.count += 1;
+    w.time += gap;
+    if (gap > goal() * 1.4) w.late += 1;
+    if (w.count < WINDOW) return;
+    const { viewport: { dpr }, setDpr } = get();
+    const next = giveUp({ late: w.late / w.count, fps: (1000 * w.count) / w.time, dpr, high: useHangar.getState().quality === "high" });
+    w.bad = next ? w.bad + 1 : 0;
+    w.count = w.time = w.late = 0;
+    if (w.bad < 2) return;
+    w.bad = 0;
+    if (next === "rate") pace.relaxed = true;
+    else if (next === "quality") useHangar.setState({ quality: "low" });
+    else setDpr(Math.max(dpr > SHARP ? SHARP : 1, dpr - 0.25));
+  }, -1);
   return null;
 }
 
@@ -201,8 +245,10 @@ function CameraRig() {
       pose = pose ? mixPose(pose, p, w / weight) : p;
     }
     if (easing) invalidate();
+    let arrived = 1; // how far a jump from another part of the hangar has come
     if (walk.jump) {
-      const k = Math.min(1, (performance.now() - walk.jump.since) / 1000 / JUMP_SECONDS);
+      const k = Math.min(1, (performance.now() - walk.jump.since) / 1000 / (walk.jump.seconds ?? JUMP_SECONDS));
+      if (!walk.jump.near) arrived = walk.jump.k = k;
       pose = mixPose(walk.jump.pose, pose, ease(k), walk.jump.lift ?? 1);
       if (k === 1) walk.jump = null;
       invalidate();
@@ -217,7 +263,7 @@ function CameraRig() {
     // The visitor's own angle: eased, and given back (the short way round) once the stop no longer allows it.
     const { plan, roam, turned } = useHangar.getState();
     const e = eye.current;
-    if (!canOrbit()) {
+    if (!keepsTurn()) {
       look.turn = Math.round(look.turn / TAU) * TAU;
       look.tilt = 0;
       look.zoom = 1;
@@ -230,7 +276,7 @@ function CameraRig() {
     const settled = Math.abs(e.turn - look.turn) + Math.abs(e.tilt - look.tilt) + Math.abs(e.zoom - look.zoom) < 1e-4;
     if (settled && look.turn !== 0 && Math.abs(look.turn - Math.round(look.turn / TAU) * TAU) < 1e-9) e.turn = look.turn = 0; // a whole turn is no turn
     let seen = pose;
-    if (pose.at && (Math.abs(e.turn) + Math.abs(e.tilt) + Math.abs(e.zoom - 1) > 1e-4)) seen = orbitPose(pose, e);
+    if (pose.at && (Math.abs(e.turn) + Math.abs(e.tilt) + Math.abs(e.zoom - 1) > 1e-4)) seen = orbitPose(pose, arrived < 1 ? { ...e, turn: e.turn * ease(arrived), tilt: e.tilt * ease(arrived) } : e);
     if (e.roam > 0) seen = mixPose(seen, roamPose(pose, e), ease(e.roam));
     if (!settled || (e.roam > 0 && e.roam < 1)) invalidate();
 
@@ -329,15 +375,17 @@ function PlanOverlay() {
 
 export default function Scene({ go }) {
   const plan = useHangar((s) => s.plan);
+  const probe = useHangar((s) => s.probe);
   const [dprMax] = useState(DPR_MAX);
   return (
     <Canvas frameloop="demand" shadows="variance" dpr={[1, dprMax]} gl={{ toneMapping: AgXToneMapping, toneMappingExposure: 0.6 }} camera={{ fov: 40, position: [3, 2, 4] }} onCreated={({ gl }) => { gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production"; }} fallback={null}>
       <color attach="background" args={["#e4e0d6"]} />
       <fog attach="fog" args={["#c4a58e", 30, 170]} />
+      <Pace />
       <CameraRig />
       <NightAir />
       <Look />
-      <SpeedWatch />
+      {probe && <FrameLog />}
       <Suspense fallback={null}><Hangar go={go} /></Suspense>
       <Outside />
       <Suspense fallback={null}><Aircraft /></Suspense>

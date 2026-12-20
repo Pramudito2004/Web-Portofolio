@@ -12,6 +12,8 @@
 .stage { position: fixed; inset: 0; height: 100vh; height: 100dvh; }
 /* Only sideways drags turn the view on a touch screen; the rest scrolls the page. */
 .stage canvas { touch-action: pan-y; }
+/* a finger resting on the scene must not start selecting or bring up Safari's callout or grey flash */
+.stage { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .stage[data-orbit] canvas, .stage[data-roam] canvas { cursor: grab; }
 .stage[data-roam] canvas { touch-action: none; }
 /* No 3D (asked for, no WebGL or AVIF, or it failed): a still picture of the hangar behind the text. */
@@ -208,6 +210,9 @@
 .pad + .pad { grid-template-columns: auto; }
 .controls .pad button { min-width: 2.75rem; min-height: 2.75rem; padding: 0.45rem 0.7rem; justify-content: center; }
 /* held down to fly: no text selection or long-press menu, and the finger keeps the button */
+/* no double-tap zoom on anything tapped quickly; the slider keeps a sideways drag to itself */
+.panel :is(button, a, summary), .bar :is(button, a), .dock button { touch-action: manipulation; }
+.controls input { touch-action: pan-y; }
 .pad button { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .controls button[aria-pressed="true"] { border-color: #f0a3a8; color: #f0a3a8; }
 .hint { margin: 0; font-size: 0.82rem; color: #d9d1c5; }
@@ -473,3 +478,25 @@
 .paper .casebody p, .paper .casebody ul { margin-top: 0.7rem; }
 .paper .casebody li { margin-left: 1.1rem; list-style: disc; margin-top: 0.35rem; }
 .paper .tech { color: #5c5552; }
+
+/* The speed test (?fps only, SpeedTest.jsx): a review tool for the owner's phone, on the same ink as the dock. */
+.speed {
+  position: fixed; z-index: 40; left: 50%; transform: translateX(-50%);
+  bottom: calc(0.75rem + env(safe-area-inset-bottom)); width: min(30rem, calc(100vw - 1.5rem));
+  display: grid; gap: 0.6rem; padding: 0.75rem;
+  background: #181615; border-radius: 4px; color: #f3eee6; font-size: 0.85rem; line-height: 1.45;
+}
+.speed p { margin: 0; }
+.speed textarea {
+  width: 100%; max-height: 45svh; padding: 0.5rem; border: 1px solid rgb(243 238 230 / 0.25); border-radius: 3px;
+  background: #121110; color: #f3eee6; font: 0.68rem/1.4 ui-monospace, Consolas, monospace; white-space: pre; overflow: auto; resize: vertical;
+}
+.speedRow { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.speedRow button {
+  min-height: 44px; padding: 0 0.9rem; border-radius: 3px; border: 1px solid rgb(243 238 230 / 0.35);
+  color: #f3eee6; font-weight: 600; cursor: pointer;
+}
+.speedRow button:hover { background: rgb(243 238 230 / 0.12); }
+.speedRow button:active { background: rgb(243 238 230 / 0.2); }
+.speedRow button:disabled { cursor: not-allowed; opacity: 0.6; }
+.speedRow button:focus-visible, .speed textarea:focus-visible { outline: 3px solid #f3eee6; outline-offset: 2px; }

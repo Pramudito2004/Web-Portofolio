@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HOLD, STEP, inside } from "./flight";
+import { letGo, take } from "./helm";
 import { craft, resetPilot, useHangar } from "./store";
 import css from "./hangar.module.css";
 
@@ -73,11 +74,35 @@ export default function AircraftControls() {
 
   // A held button flies on every frame until it is let go; a short press is one step.
   const hold = useRef(null);
-  useEffect(() => () => cancelAnimationFrame(hold.current?.raf ?? 0), []);
+  // Nothing but the visitor ends a hold, except what takes the button away from under the finger: the tab
+  // or window left, the aircraft taken apart, this panel gone. No pointerup comes then, and it would fly on.
+  const drop = () => {
+    const h = hold.current;
+    if (!h) return;
+    hold.current = null;
+    cancelAnimationFrame(h.raf);
+    release();
+    letGo("pad");
+  };
+  useEffect(() => {
+    window.addEventListener("blur", drop);
+    return () => {
+      window.removeEventListener("blur", drop);
+      drop();
+    };
+  }, []);
+  useEffect(() => { if (apart) drop(); }, [apart]);
+  /** One press that is over at once: the page still gives way and comes to rest at the aircraft's stop. */
+  const once = (act) => {
+    take("pad", "quadplane");
+    act();
+    letGo("pad");
+  };
   const press = ({ f = 0, l = 0, u = 0, t = 0 }) => ({
     onPointerDown: (e) => {
       if (e.button > 0 || apart) return;
       e.currentTarget.setPointerCapture?.(e.pointerId);
+      take("pad", "quadplane");
       const h = { t0: performance.now(), raf: 0 };
       hold.current = h;
       const tick = () => {
@@ -94,16 +119,12 @@ export default function AircraftControls() {
       cancelAnimationFrame(h.raf);
       if (performance.now() - h.t0 <= TAP_MS) aim(base(), f * STEP.move, l * STEP.move, u * STEP.climb, t * STEP.turn);
       else release();
+      letGo("pad");
     },
-    onPointerCancel: () => {
-      const h = hold.current;
-      if (!h) return;
-      hold.current = null;
-      cancelAnimationFrame(h.raf);
-      release();
-    },
+    onPointerCancel: drop,
+    onLostPointerCapture: drop,
     // Keyboard (Enter or Space): one step per press.
-    onClick: (e) => { if (e.detail === 0) aim(base(), f * STEP.move, l * STEP.move, u * STEP.climb, t * STEP.turn); },
+    onClick: (e) => { if (e.detail === 0) once(() => aim(base(), f * STEP.move, l * STEP.move, u * STEP.climb, t * STEP.turn)); },
     onContextMenu: (e) => e.preventDefault(),
   });
 
@@ -153,12 +174,12 @@ export default function AircraftControls() {
             ))}
           </div>
           <div className={css.pad}>
-            <button type="button" disabled={apart} onClick={() => aim(here(), 0, 0, 0, 360)}>Turn 360°</button>
-            <button type="button" onClick={() => {
+            <button type="button" disabled={apart} onClick={() => once(() => aim(here(), 0, 0, 0, 360))}>Turn 360°</button>
+            <button type="button" onClick={() => once(() => {
               // Home: back over the cart, nose to the door, the short way round.
               resetPilot();
               useHangar.setState({ pilot: { x: 0, y: 0, z: 0, yaw: Math.round(craft.yaw / 360) * 360 } });
-            }}>
+            })}>
               Reset
             </button>
           </div>
@@ -175,7 +196,7 @@ export default function AircraftControls() {
           />
           <span>Cruise</span>
         </label>
-        <button type="button" aria-pressed={apart} onClick={() => useHangar.setState({ apart: !apart })}>
+        <button type="button" aria-pressed={apart} onClick={() => once(() => useHangar.setState({ apart: !apart }))}>
           {apart ? "Put it back" : "Take it apart"}
         </button>
       </div>

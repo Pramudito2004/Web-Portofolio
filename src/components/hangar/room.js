@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, LinearMipmapLinearFilter, PMREMGenerator, ShaderMaterial, SRGBColorSpace, Vector3 } from "three";
+import { BufferAttribute, BufferGeometry, Color, LinearMipmapLinearFilter, Matrix4, PMREMGenerator, ShaderMaterial, SRGBColorSpace, Vector3 } from "three";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { AIRCRAFT_Y, DOOR } from "./layout";
 import { makeGrain } from "./grain";
@@ -59,7 +59,22 @@ export function createRoom(nodes, [shut, open]) {
   const panes = new ShaderMaterial(glowShader);
   for (const door of [nodes.Door_L, nodes.Door_R]) door.traverse((o) => { if (o.isMesh) o.material = wall; });
   const floor = makeFloor(nodes.Floor);
-  const reflect = floor.onBeforeRender;
+  // The reflection draws the whole hangar a second time. The floor is dull and blurs it, so it can be a
+  // moment old: every second frame while the camera moves, about ten times a second while it rests.
+  const draw = floor.onBeforeRender;
+  const eye = new Matrix4();
+  let skipped = 0, at = -Infinity;
+  const reflect = function (gl, scene, camera) {
+    const t = performance.now();
+    const fresh = eye.equals(camera.matrixWorld) ? t - at < 90 : t - at < 90 && skipped < 1;
+    if (fresh) { skipped += 1; return; }
+    skipped = 0;
+    at = t;
+    eye.copy(camera.matrixWorld);
+    draw.call(floor, gl, scene, camera);
+  };
+
+  let pmrem = null; // kept: a new one compiles its shaders again, which froze every switch to night and back
 
   const room = {
     wall,
@@ -87,7 +102,7 @@ export function createRoom(nodes, [shut, open]) {
     photograph(gl, scene) {
       const mirrored = floor.onBeforeRender === reflect;
       const aircraft = scene.getObjectByName("Aircraft");
-      const pmrem = new PMREMGenerator(gl);
+      pmrem ??= new PMREMGenerator(gl);
       room.setMirror(false);
       room.setPower(scene, 1);
       if (aircraft) aircraft.visible = false;
@@ -95,9 +110,8 @@ export function createRoom(nodes, [shut, open]) {
       if (aircraft) aircraft.visible = true;
       room.setMirror(mirrored);
       scene.environment = target.texture;
-      pmrem.dispose();
       return () => {
-        scene.environment = null;
+        if (scene.environment === target.texture) scene.environment = null;
         target.dispose();
       };
     },

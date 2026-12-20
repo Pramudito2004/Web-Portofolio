@@ -23,6 +23,7 @@ export const useHangar = create(() => ({
   night: false, // night mode, the visitor's choice (night.js keeps it between visits)
   nightReady: { maps: false, props: false }, // the night light maps and the props' night light, loaded on first use
   screen: null, // the control desk screen pointed at, in the hangar or in the caption ("ai-gcs", "akasha", "hris")
+  probe: false, // ?fps in the address: the speed test for a real phone (SpeedTest.jsx)
   focus: null, // the Toolbox stop: one group of the pegboard to look at ("backend", "uav", "frontend", "tools"), or the whole board
 }));
 
@@ -33,8 +34,10 @@ export const resetPilot = () => useHangar.setState({ pilot: { x: 0, y: 0, z: 0, 
 export const craft = { yaw: 0, yawRate: 0, pos: [0, 0, 0], vel: [0, 0, 0], flown: false, apart: 0 };
 
 // Changes every frame, so it lives outside React.
-export const walk = { index: 0, local: 0, travel: 0, jump: null };
-export const meter = { fps: 0, calls: 0, triangles: 0 };
+// held: who holds the helm instead of the scroll (helm.js): "view", "pad".
+export const walk = { index: 0, local: 0, travel: 0, jump: null, held: new Set() };
+// drawn: frames drawn so far; live: the last one was part of a movement, not the first after a rest.
+export const meter = { drawn: 0, live: false, calls: 0, triangles: 0 };
 // Where the visitor has dragged the camera: turn round and tilt over the subject (radians),
 // and zoom as a factor on the distance. CameraRig eases towards these.
 export const look = { turn: 0, tilt: 0, zoom: 1 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AIRCRAFT_BOX, CLEAR, ROAM, ROOM, STOPS, ease, locate, mixPose, orbitPose, roamPose, stopPose, walkPose } from "./layout";
+import { AIRCRAFT_BOX, CLEAR, ROAM, ROOM, STOPS, ease, latch, locate, mixPose, orbitPose, resting, roamPose, stopPose, walkPose } from "./layout";
 
 const SCREENS = { phone: 390 / 844, smallPhone: 360 / 640, tablet: 768 / 1024, square: 1.05, laptop: 1440 / 900, desktop: 1920 / 1080, ultrawide: 3440 / 1440 };
 
@@ -43,7 +43,29 @@ it("holds while a section is pinned and travels in between", () => {
   expect(locate(25, 100, sections)).toEqual({ index: 0, local: 0.5, travel: 0 });
   expect(locate(100, 100, sections)).toEqual({ index: 0, local: 1, travel: 0.5 });
   expect(locate(150, 100, sections)).toEqual({ index: 1, local: 0, travel: 0 });
+  expect(locate(149, 100, sections)).toEqual({ index: 1, local: 0, travel: 0 }); // a phone rounds the jump a pixel short
   expect(locate(999, 100, sections)).toEqual({ index: 1, local: 1, travel: 0 });
+});
+
+it("holds on to a stop until the visitor is well on the way to the next", () => {
+  expect([1.3, 1.59].map((at) => latch(at, 1))).toEqual([1, 1]);
+  expect(latch(1.61, 1)).toBe(2);
+  expect(latch(1.45, 2)).toBe(2);
+  expect(latch(1.39, 2)).toBe(1);
+  expect(latch(6, 1)).toBe(6); // a jump is a jump
+});
+
+it("rests a page left partway inside its stop, and leaves one that rests there alone", () => {
+  const sections = [{ top: 0, height: 160 }, { top: 160, height: 160 }, { top: 320, height: 210 }];
+  expect(resting(130, 1, 100, sections)).toBe(164);
+  expect(resting(290, 1, 100, sections)).toBe(216);
+  expect(resting(190, 1, 100, sections)).toBe(190);
+  expect(resting(400, 2, 100, sections)).toBe(324);
+  for (const [y, i] of [[130, 1], [290, 1], [90, 0], [300, 2]]) {
+    const place = locate(resting(y, i, 100, sections), 100, sections);
+    expect([place.index, place.travel]).toEqual([i, 0]);
+    expect(resting(resting(y, i, 100, sections), i, 100, sections)).toBe(resting(y, i, 100, sections)); // settled once, settled for good
+  }
 });
 
 describe("travel around the aircraft", () => {

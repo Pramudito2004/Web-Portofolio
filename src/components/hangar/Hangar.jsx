@@ -3,18 +3,20 @@
 import { useGLTF, useTexture } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { AdditiveBlending, CanvasTexture, ImageBitmapLoader, SRGBColorSpace, Texture, TextureLoader, Vector3 } from "three";
+import { AdditiveBlending, CanvasTexture, ImageBitmapLoader, SRGBColorSpace, Texture, Vector3 } from "three";
 import Ambient from "./Ambient";
 import Awards from "./Awards";
 import Board from "./Board";
 import DeskStands from "./DeskStands";
 import Diegetic from "./Diegetic";
+import { calm } from "./calm";
 import { PLATFORM, STOPS, ease } from "./layout";
 import { light, shade } from "./light";
 import Props from "./Props";
 import { createRoom, prepareLightMaps } from "./room";
 import * as draw from "./signs";
 import { useHangar, walk } from "./store";
+import { picture, upload, useWarm } from "./warm";
 
 const MODEL = "/models/hangar.glb";
 const LIGHTS = ["/models/light-shut.avif", "/models/light-open.avif"];
@@ -139,9 +141,9 @@ function Sign({ anchor, stop, make, lit, go }) {
   useFrame((_, delta) => {
     if (!lit) { material.current.color.setScalar(shade()); return; }
     const want = dim ? SCREEN.dim : hot ? SCREEN.hot : SCREEN.rest;
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const was = level.current;
-    const now = calm || Math.abs(want - was) < 0.004 ? want : was + (want - was) * Math.min(1, delta * 9);
+    // the first frame after a rest comes with the whole rest as its delta
+    const now = calm() || Math.abs(want - was) < 0.004 ? want : was + (want - was) * Math.min(delta, 0.05) * 9;
     level.current = now;
     if (now !== was) invalidate();
     const p = light.power.value;
@@ -212,17 +214,17 @@ export default function Hangar({ go }) {
   useEffect(() => {
     if (!night || nightMaps.current) return;
     let alive = true;
-    const loader = new TextureLoader();
-    Promise.all(NIGHT_LIGHTS.map((url) => loader.loadAsync(url))).then((loaded) => {
-      if (!alive) return;
+    Promise.all(NIGHT_LIGHTS.map((url) => picture(url))).then(async (loaded) => {
       prepareLightMaps(loaded);
+      await upload(gl, loaded);
+      if (!alive) return;
       nightMaps.current = loaded;
       room.setNight(loaded, light.night.value);
       useHangar.setState((s) => ({ nightReady: { ...s.nightReady, maps: true } }));
       invalidate();
     }).catch((e) => console.warn("Hangar: night light not loaded,", e?.message));
     return () => { alive = false; };
-  }, [night, room, invalidate]);
+  }, [night, gl, room, invalidate]);
 
   useEffect(() => {
     if (process.env.NODE_ENV !== "development") return;
@@ -239,28 +241,29 @@ export default function Hangar({ go }) {
     env.current = room.photograph(gl, scene);
     shown.current = light.night.value;
     started.current = performance.now();
-    // includes the hidden airfield, so the door opens without a stall
     gl.compileAsync(scene, camera).finally(() => useHangar.setState((s) => ({ ready: { ...s.ready, hangar: true } })));
     invalidate();
     return () => env.current?.();
   }, [gl, scene, camera, room, invalidate]);
 
+  useWarm(useHangar((s) => s.ready.hangar && s.ready.aircraft)); // the parts and reflections not in view yet
   useFrame((_, delta) => {
     // The lights warm up once, on arrival.
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const k = calm ? 1 : Math.min(1, (performance.now() - started.current) / 1400);
+    const still = calm();
+    const k = still ? 1 : Math.min(1, (performance.now() - started.current) / 1400);
     // Day to night and back, once its light is here; with reduced motion in one step.
     const s = useHangar.getState();
     const want = s.night && s.nightReady.maps && s.nightReady.props ? 1 : 0;
     const was = light.night.value;
-    const now = calm ? want : was + Math.sign(want - was) * Math.min(Math.abs(want - was), Math.min(delta, 0.05) / NIGHT_SECONDS);
+    const now = still ? want : was + Math.sign(want - was) * Math.min(Math.abs(want - was), Math.min(delta, 0.05) / NIGHT_SECONDS);
     if (now !== was) {
       room.setNight(null, now);
       invalidate();
     } else if (now !== shown.current && k === 1) {
       // settled: photograph the room again, so the aircraft's reflections and shade match it
-      env.current?.();
+      const old = env.current;
       env.current = room.photograph(gl, scene);
+      old?.();
       shown.current = now;
       invalidate();
     }

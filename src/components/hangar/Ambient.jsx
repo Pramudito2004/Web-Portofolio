@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { AdditiveBlending } from "three";
 import { STOPS } from "./layout";
 import { light } from "./light";
+import { calm } from "./calm";
 import { again } from "./pace";
 import { useHangar, walk } from "./store";
 
@@ -61,8 +62,6 @@ function motes() {
   return { position, seed };
 }
 
-const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 /** Small life in the room: the wall fan turns, and dust floats in the sun from the high windows. */
 export default function Ambient({ fan, blades, material }) {
   const quality = useHangar((s) => s.quality);
@@ -88,7 +87,7 @@ export default function Ambient({ fan, blades, material }) {
   const showDust = quality === "high";
 
   useFrame((_, delta) => {
-    if (reduced()) return;
+    if (calm()) return;
     const dt = Math.min(delta, 0.1);
     const zone = STOPS[walk.index].zone;
     const near = walk.travel > 0 ? STOPS[walk.index + 1]?.zone : zone;

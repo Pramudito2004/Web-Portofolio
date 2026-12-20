@@ -2,10 +2,11 @@
 
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Color, RepeatWrapping, SRGBColorSpace, TextureLoader } from "three";
+import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Color, RepeatWrapping, SRGBColorSpace } from "three";
 import { light } from "./light";
 import { ROOM, STOPS } from "./layout";
 import { useHangar } from "./store";
+import { picture, upload, useWarm } from "./warm";
 
 // The airfield beyond the door, as it is seen from inside: a concrete apron, a taxiway out to a runway
 // that crosses the view, grass, and a real horizon. Skies and ground scans: Poly Haven, CC0
@@ -21,9 +22,8 @@ const SKY_TOP = { day: new Color("#9fbfe0"), night: new Color("#0b1222") };
 const BAND = { span: 200, low: 6, high: 34, radius: 150 };
 const deg = Math.PI / 180;
 
-const loader = new TextureLoader();
 function load(url, repeat) {
-  return loader.loadAsync(url).then((t) => {
+  return picture(url, true).then((t) => {
     t.colorSpace = SRGBColorSpace;
     t.anisotropy = 8;
     if (repeat) t.wrapS = t.wrapT = RepeatWrapping;
@@ -204,6 +204,7 @@ function edgeLights() {
 export default function Outside() {
   const group = useRef(null);
   const invalidate = useThree((s) => s.invalidate);
+  const gl = useThree((s) => s.gl);
   const height = useThree((s) => s.size.height);
   const dpr = useThree((s) => s.viewport.dpr);
   const near = useHangar((s) => s.stop >= NEAR_END || s.roam);
@@ -215,16 +216,17 @@ export default function Outside() {
     if (!near || maps) return;
     let alive = true;
     Promise.all([load(FILES.day), load(FILES.asphalt, true), load(FILES.concrete, true), load(FILES.grass, true)])
-      .then(([day, asphalt, concrete, grass]) => { if (alive) { setMaps({ day, asphalt, concrete, grass }); invalidate(); } })
+      .then(async ([day, asphalt, concrete, grass]) => { await upload(gl, [day, asphalt, concrete, grass]); if (alive) { setMaps({ day, asphalt, concrete, grass }); invalidate(); } })
       .catch((e) => console.warn("Hangar: airfield not loaded,", e?.message));
     return () => { alive = false; };
-  }, [near, maps, invalidate]);
+  }, [near, maps, gl, invalidate]);
   useEffect(() => {
     if (!near || !night || dark) return;
     let alive = true;
-    load(FILES.night).then((t) => { if (alive) { setDark(t); invalidate(); } }).catch(() => {});
+    load(FILES.night).then(async (t) => { await upload(gl, [t]); if (alive) { setDark(t); invalidate(); } }).catch(() => {});
     return () => { alive = false; };
-  }, [near, night, dark, invalidate]);
+  }, [near, night, dark, gl, invalidate]);
+  useWarm(maps); // the door opens a stop later
   useEffect(() => () => { for (const t of Object.values(maps ?? {})) t.dispose(); }, [maps]);
   useEffect(() => () => dark?.dispose(), [dark]);
 
